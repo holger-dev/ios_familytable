@@ -134,6 +134,9 @@ extension PendingShoppingOp {
 
 /// Speichert den Offline-Stand je Familie als JSON im Application-Support-Ordner.
 enum OfflineCache {
+    /// Trennt die Zwischenspeicher von Nextcloud, lokalem Modus und Demo.
+    nonisolated(unsafe) static var namespace = "nextcloud"
+
     private static var directory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let dir = base.appendingPathComponent("Familientisch", isDirectory: true)
@@ -142,7 +145,7 @@ enum OfflineCache {
     }
 
     private static func url(_ name: String) -> URL {
-        directory.appendingPathComponent(name + ".json")
+        directory.appendingPathComponent(namespace + "-" + name + ".json")
     }
 
     static func load<T: Decodable>(_ type: T.Type, name: String) -> T? {

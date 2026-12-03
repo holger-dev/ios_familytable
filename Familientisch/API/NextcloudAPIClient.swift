@@ -4,6 +4,7 @@ import Foundation
 /// Anmeldung per Basic Auth mit App-Passwort, `OCS-APIREQUEST: true` umgeht die CSRF-Prüfung.
 final class NextcloudAPIClient: FamilientischAPI, @unchecked Sendable {
     let credentials: Credentials
+    var hasCookbook: Bool { true }
     private let session: URLSession
     private let base: URL
 

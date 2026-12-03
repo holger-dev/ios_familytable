@@ -24,6 +24,7 @@ struct ProposeSheet: View {
                     Text("\(DayFormat.title(for: target.date)) · \(target.label)")
                 }
 
+                if store.hasCookbook {
                 Section {
                     if isSearching && results.isEmpty {
                         ProgressView()
@@ -41,6 +42,7 @@ struct ProposeSheet: View {
                 } header: {
                     Text("Aus dem Kochbuch")
                 }
+                }
             }
             .navigationTitle("Vorschlagen")
             .navigationBarTitleDisplayMode(.inline)
@@ -54,6 +56,7 @@ struct ProposeSheet: View {
                 }
             }
             .task(id: text) {
+                guard store.hasCookbook else { return }
                 // kurz warten, bis fertig getippt ist
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 guard !Task.isCancelled else { return }
@@ -65,7 +68,7 @@ struct ProposeSheet: View {
             }
             .onAppear { focused = true }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(store.hasCookbook ? [.medium, .large] : [.medium])
     }
 
     private func propose(title: String, recipe: Recipe?) {

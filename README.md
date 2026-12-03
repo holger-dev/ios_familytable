@@ -17,7 +17,9 @@ Essens-Wochenplan mit Vorschlägen und Abstimmung, Einkaufsliste mit Teilmengen,
 - **Offline**: Die Einkaufsliste funktioniert ohne Netz, Änderungen werden später in der richtigen Reihenfolge übertragen.
   Der Wochenplan wird zum Lesen zwischengespeichert.
 - **Erinnerungen** (lokal): vor Ende der Abstimmung und vor dem Einkaufstermin, Vorlaufzeit einstellbar.
-- **Demo-Modus** ohne Server (auch für die App-Prüfung durch Apple).
+- **Ohne Nextcloud nutzen**: eigene Familie nur auf diesem iPhone (Name und Mahlzeiten einstellbar), ohne Konto und Server.
+- **Demo-Modus** mit Beispieldaten (auch für die App-Prüfung durch Apple).
+- **Liquid Glass** (iOS 26): Systemelemente automatisch, eigene Elemente über `Familientisch/Design/Glass.swift`; auf iOS 17–18 bleibt das bisherige Aussehen.
 
 ## Entwickeln
 
@@ -33,10 +35,11 @@ Aufbau:
 
 | Ordner | Inhalt |
 |---|---|
-| `Familientisch/API` | `FamilientischAPI` (Protokoll), `NextcloudAPIClient`, `DemoAPIClient`, Login Flow v2, Schlüsselbund |
+| `Familientisch/API` | `FamilientischAPI` (Protokoll), `NextcloudAPIClient` + `NextcloudDTOs`, `LocalAPIClient` (ohne Server/Demo), Login Flow v2, Schlüsselbund |
 | `Familientisch/Models` | Datenmodelle (siehe `docs/API-CONTRACT.md`) |
 | `Familientisch/Services` | `PlanStore`, `ShoppingStore` mit Offline-Warteschlange, Erinnerungen |
 | `Familientisch/Features` | Oberflächen: Anmeldung, Wochenplan, Einkauf, Einstellungen |
+| `Familientisch/Design` | Liquid-Glass-Helfer |
 | `Familientisch/Util` | Mengen (Parsen, Formatieren), Kalenderwochen |
 
 Die Schnittstelle zum Server ist in [docs/API-CONTRACT.md](docs/API-CONTRACT.md) beschrieben.

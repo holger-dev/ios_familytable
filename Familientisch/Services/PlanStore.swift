@@ -93,6 +93,8 @@ final class PlanStore {
         await run { try await api.undecide(familyId: familyId, date: date, meal: meal) }
     }
 
+    var hasCookbook: Bool { api.hasCookbook }
+
     func searchRecipes(_ query: String) async -> [Recipe] {
         (try? await api.searchRecipes(familyId: familyId, query: query)) ?? []
     }

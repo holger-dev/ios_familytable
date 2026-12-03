@@ -11,10 +11,21 @@ final class AppModel {
         case loggedIn
     }
 
+    /// Woher die Daten kommen.
+    enum DataMode: String {
+        case nextcloud
+        /// Ohne Login, nur auf diesem Gerät
+        case local
+        case demo
+    }
+
     private(set) var phase: Phase = .loggedOut
     private(set) var api: FamilientischAPI?
     private(set) var credentials: Credentials?
-    private(set) var isDemo = false
+    private(set) var mode: DataMode?
+    var isDemo: Bool { mode == .demo }
+    var isLocal: Bool { mode == .local }
+    var localAPI: LocalAPIClient? { api as? LocalAPIClient }
 
     private(set) var families: [FamilySummary] = []
     private(set) var family: FamilyDetail?
@@ -27,7 +38,7 @@ final class AppModel {
     private(set) var isNetworkAvailable = true
 
     private static let selectedFamilyKey = "selectedFamilyId"
-    private static let demoKey = "demoMode"
+    private static let modeKey = "dataMode"
 
     init() {
         ReminderScheduler.registerDefaults()
@@ -37,53 +48,89 @@ final class AppModel {
         }
         monitor.start(queue: DispatchQueue(label: "Familientisch.Network"))
 
-        if let saved = Keychain.load() {
-            use(api: NextcloudAPIClient(credentials: saved), credentials: saved, demo: false)
-        } else if UserDefaults.standard.bool(forKey: Self.demoKey) {
-            use(api: DemoAPIClient(), credentials: nil, demo: true)
+        let saved = UserDefaults.standard.string(forKey: Self.modeKey).flatMap(DataMode.init(rawValue:))
+        if let credentials = Keychain.load(), saved == nil || saved == .nextcloud {
+            use(.nextcloud, api: NextcloudAPIClient(credentials: credentials), credentials: credentials)
+        } else if saved == .local {
+            use(.local, api: LocalAPIClient(mode: .local))
+        } else if saved == .demo {
+            use(.demo, api: LocalAPIClient(mode: .demo))
         }
     }
 
-    // MARK: Anmeldung
+    // MARK: Anmeldung und Modus
 
     func loggedIn(_ credentials: Credentials) {
         try? Keychain.save(credentials)
-        UserDefaults.standard.set(false, forKey: Self.demoKey)
-        use(api: NextcloudAPIClient(credentials: credentials), credentials: credentials, demo: false)
+        use(.nextcloud, api: NextcloudAPIClient(credentials: credentials), credentials: credentials)
+    }
+
+    /// Ohne Nextcloud: eigene Familie nur auf diesem Gerät.
+    func startLocal() {
+        use(.local, api: LocalAPIClient(mode: .local))
     }
 
     func startDemo() {
-        UserDefaults.standard.set(true, forKey: Self.demoKey)
-        use(api: DemoAPIClient(), credentials: nil, demo: true)
+        use(.demo, api: LocalAPIClient(mode: .demo))
+    }
+
+    /// Zurück zum Startbildschirm. Lokale Daten bleiben erhalten.
+    func leave() {
+        reset()
+    }
+
+    /// Löscht die Familie, die nur auf diesem Gerät liegt.
+    func deleteLocalData() {
+        LocalAPIClient.deleteLocalData()
+        reset()
     }
 
     func logout() async {
         if let credentials { await LoginFlow().revoke(credentials) }
         Keychain.delete()
+        reset()
+    }
+
+    private func reset() {
         OfflineCache.removeAll()
         ReminderScheduler.removeAll()
         UserDefaults.standard.removeObject(forKey: Self.selectedFamilyKey)
-        UserDefaults.standard.set(false, forKey: Self.demoKey)
+        UserDefaults.standard.removeObject(forKey: Self.modeKey)
         api = nil
         credentials = nil
+        mode = nil
         families = []
         family = nil
         plan = nil
         shopping = nil
-        isDemo = false
         phase = .loggedOut
     }
 
-    private func use(api: FamilientischAPI, credentials: Credentials?, demo: Bool) {
+    private func use(_ mode: DataMode, api: FamilientischAPI, credentials: Credentials? = nil) {
+        if self.mode != nil && self.mode != mode {
+            OfflineCache.removeAll()
+            UserDefaults.standard.removeObject(forKey: Self.selectedFamilyKey)
+        }
+        UserDefaults.standard.set(mode.rawValue, forKey: Self.modeKey)
+        OfflineCache.namespace = mode.rawValue
+        self.mode = mode
         self.api = api
         self.credentials = credentials
-        self.isDemo = demo
         self.families = OfflineCache.load([FamilySummary].self, name: "families") ?? []
         phase = .loggedIn
         if let id = selectedFamilyId, let cached = OfflineCache.load(FamilyDetail.self, name: "family-\(id)") {
             activate(cached)
         }
         Task { await refreshFamilies() }
+    }
+
+    /// Lokale Familie umbenennen oder Mahlzeiten ändern (nur ohne Nextcloud).
+    func updateLocalFamily(name: String? = nil, meals: [String]? = nil) async {
+        guard let local = localAPI, let id = family?.id else { return }
+        if let name { await local.rename(familyId: id, to: name) }
+        if let meals { await local.setMeals(familyId: id, labels: meals) }
+        await refreshFamilies()
+        await plan?.load()
     }
 
     // MARK: Familien
@@ -100,7 +147,7 @@ final class AppModel {
         do {
             let list = try await api.families()
             families = list
-            if !isDemo { OfflineCache.save(list, name: "families") }
+            OfflineCache.save(list, name: "families")
             let id = list.first(where: { $0.id == selectedFamilyId })?.id ?? list.first?.id
             if let id { await select(id) } else { family = nil; plan = nil; shopping = nil }
         } catch APIError.unauthorized {
@@ -117,7 +164,7 @@ final class AppModel {
         guard let api else { return }
         do {
             let detail = try await api.family(familyId)
-            if !isDemo { OfflineCache.save(detail, name: "family-\(familyId)") }
+            OfflineCache.save(detail, name: "family-\(familyId)")
             if family?.id == detail.id {
                 family = detail
             } else {

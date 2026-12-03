@@ -61,7 +61,7 @@ final class OfflineShoppingTests: XCTestCase {
 @MainActor
 final class ShoppingStoreTests: XCTestCase {
     func testSyncWithDemoServer() async {
-        let api = DemoAPIClient()
+        let api = LocalAPIClient(mode: .demo)
         let store = ShoppingStore(familyId: Int.random(in: 100_000...999_999), api: api)
         store.addParsing("1 l Milch")
         XCTAssertEqual(store.openItems.first?.quantity, 1)

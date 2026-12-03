@@ -178,7 +178,7 @@ struct PartialSheet: View {
                     HStack {
                         ForEach([0.25, 0.5, 0.75], id: \.self) { fraction in
                             Button(fractionLabel(fraction)) { have = (target.needed * fraction * 100).rounded() / 100 }
-                                .buttonStyle(.bordered)
+                                .glassButton()
                         }
                     }
                     .frame(maxWidth: .infinity)

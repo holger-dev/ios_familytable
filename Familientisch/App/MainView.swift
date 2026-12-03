@@ -19,6 +19,7 @@ struct MainView: View {
                         .tabItem { Label("Einstellungen", systemImage: "gearshape") }
                         .tag(2)
                 }
+                .minimizingTabBar()
                 .id(family.id)
             } else if model.isLoadingFamilies {
                 ProgressView("Familien werden geladen …")
@@ -99,8 +100,8 @@ struct OfflineBanner: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.vertical, 8)
         .foregroundStyle(.orange)
+        .glassSurface(Capsule(), tint: .orange.opacity(0.25))
     }
 }

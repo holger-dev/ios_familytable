@@ -1,9 +1,12 @@
 import Foundation
 
 /// Alles, was die App vom Server braucht. Die echte Umsetzung ist `NextcloudAPIClient`,
-/// für Vorschau und Demo gibt es `DemoAPIClient`.
+/// ohne Server (lokal oder Demo) `LocalAPIClient`.
 /// Die Schnittstelle ist in nc_familytable/docs/API.md beschrieben (Kurzfassung: docs/API-CONTRACT.md).
 protocol FamilientischAPI: Sendable {
+    /// Gibt es eine Rezeptsuche (Cookbook)?
+    var hasCookbook: Bool { get }
+
     // Familie
     func families() async throws -> [FamilySummary]
     func family(_ familyId: Int) async throws -> FamilyDetail

@@ -167,7 +167,7 @@ private struct MealCard: View {
                         Button("Ändern") {
                             Task { await store.undecide(date: day.date, meal: meal.key) }
                         }
-                        .buttonStyle(.bordered)
+                        .glassButton()
                         .controlSize(.small)
                     }
                 }
@@ -204,10 +204,8 @@ private struct ProposalRow: View {
                     Text("\(proposal.votes)").monospacedDigit()
                 }
                 .font(.callout)
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(proposal.myVote ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.1),
-                            in: Capsule())
-                .overlay(Capsule().stroke(proposal.myVote ? Color.accentColor : .clear, lineWidth: 1))
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .glassSurface(Capsule(), tint: proposal.myVote ? Color.accentColor.opacity(0.45) : nil, interactive: true)
             }
             .buttonStyle(.borderless)
             .disabled(!canEdit)

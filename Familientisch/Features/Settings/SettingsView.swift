@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage(ReminderScheduler.Key.shopping) private var remindShopping = true
     @AppStorage(ReminderScheduler.Key.shoppingLead) private var shoppingLead = 60
     @State private var confirmLogout = false
+    @State private var confirmDeleteLocal = false
 
     private let leadOptions = [15, 30, 60, 120, 240, 1440]
 
@@ -25,11 +26,17 @@ struct SettingsView: View {
                         } else {
                             LabeledContent("Familie", value: family.name)
                         }
-                        LabeledContent("Deine Rolle", value: family.isParent ? "Elternteil" : "Mitglied")
+                        if model.isLocal {
+                            NavigationLink("Name und Mahlzeiten") { LocalFamilyEditor(family: family) }
+                        } else {
+                            LabeledContent("Deine Rolle", value: family.isParent ? "Elternteil" : "Mitglied")
+                        }
                     } header: {
                         Text("Familie")
                     }
+                }
 
+                if let family = model.family, !model.isLocal {
                     Section {
                         ForEach(family.members) { member in
                             HStack {
@@ -50,8 +57,10 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Ende der Abstimmung", isOn: $remindVoting)
-                    if remindVoting {
+                    if !model.isLocal {
+                        Toggle("Ende der Abstimmung", isOn: $remindVoting)
+                    }
+                    if remindVoting && !model.isLocal {
                         Picker("Vorher erinnern", selection: $votingLead) {
                             ForEach(leadOptions, id: \.self) { Text(Self.leadLabel($0)).tag($0) }
                         }
@@ -73,7 +82,11 @@ struct SettingsView: View {
                 Section("Konto") {
                     if model.isDemo {
                         LabeledContent("Modus", value: "Demo")
-                        Button("Demo beenden") { Task { await model.logout() } }
+                        Button("Demo beenden") { model.leave() }
+                    } else if model.isLocal {
+                        LabeledContent("Modus", value: "Nur auf diesem iPhone")
+                        Button("Mit Nextcloud verbinden") { model.leave() }
+                        Button("Lokale Daten löschen", role: .destructive) { confirmDeleteLocal = true }
                     } else if let c = model.credentials {
                         LabeledContent("Server", value: c.server.host ?? c.server.absoluteString)
                         LabeledContent("Benutzer", value: c.loginName)
@@ -92,6 +105,11 @@ struct SettingsView: View {
                 Button("Abmelden", role: .destructive) { Task { await model.logout() } }
             } message: {
                 Text("Das App-Passwort wird widerrufen und die offline gespeicherte Liste gelöscht. Noch nicht übertragene Änderungen gehen verloren.")
+            }
+            .confirmationDialog("Lokale Daten löschen?", isPresented: $confirmDeleteLocal, titleVisibility: .visible) {
+                Button("Löschen", role: .destructive) { model.deleteLocalData() }
+            } message: {
+                Text("Wochenplan und Einkaufsliste auf diesem iPhone werden endgültig gelöscht.")
             }
         }
     }
@@ -113,5 +131,54 @@ struct SettingsView: View {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         return "\(v) (\(b))"
+    }
+}
+
+/// Name und Mahlzeiten der Familie, die nur auf diesem iPhone liegt.
+struct LocalFamilyEditor: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let family: FamilyDetail
+    @State private var name: String
+    @State private var meals: [String]
+
+    init(family: FamilyDetail) {
+        self.family = family
+        _name = State(initialValue: family.name)
+        _meals = State(initialValue: family.meals.map(\.label))
+    }
+
+    var body: some View {
+        Form {
+            Section("Name") {
+                TextField("Meine Familie", text: $name)
+            }
+            Section {
+                ForEach(meals.indices, id: \.self) { i in
+                    TextField("Mahlzeit", text: $meals[i])
+                }
+                .onDelete { meals.remove(atOffsets: $0) }
+                .onMove { meals.move(fromOffsets: $0, toOffset: $1) }
+                if meals.count < 6 {
+                    Button("Mahlzeit hinzufügen") { meals.append("") }
+                }
+            } header: {
+                Text("Mahlzeiten pro Tag")
+            } footer: {
+                Text("1 bis 6 Mahlzeiten, z. B. Frühstück, Mittagessen, Abendessen. Vorschläge hängen an der Position: Wenn du die Reihenfolge änderst, wandern sie mit der Position, nicht mit dem Namen.")
+            }
+        }
+        .navigationTitle("Familie")
+        .toolbar {
+            EditButton()
+            Button("Sichern") {
+                Task {
+                    await model.updateLocalFamily(name: name, meals: meals)
+                    dismiss()
+                }
+            }
+            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty
+                      || meals.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty })
+        }
     }
 }

@@ -166,15 +166,17 @@ struct ShoppingListView: View {
                     if let recipe = s.recipeTitle {
                         Text("für \(recipe)").font(.caption).foregroundStyle(.secondary)
                     }
-                    HStack(spacing: 8) {
-                        Button("Brauchen wir") { store.accept(s) }
-                            .buttonStyle(.borderedProminent)
-                        if s.quantity != nil {
-                            Button("Teilweise") { partial = PartialTarget(source: .suggestion(s)) }
-                                .buttonStyle(.bordered)
+                    GlassGroup {
+                        HStack(spacing: 8) {
+                            Button("Brauchen wir") { store.accept(s) }
+                                .glassProminentButton()
+                            if s.quantity != nil {
+                                Button("Teilweise") { partial = PartialTarget(source: .suggestion(s)) }
+                                    .glassButton()
+                            }
+                            Button("Haben wir") { store.dismiss(s) }
+                                .glassButton()
                         }
-                        Button("Haben wir") { store.dismiss(s) }
-                            .buttonStyle(.bordered)
                     }
                     .controlSize(.small)
                     .disabled(!canAdd)
