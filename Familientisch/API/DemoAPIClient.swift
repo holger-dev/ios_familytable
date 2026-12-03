@@ -184,9 +184,10 @@ actor DemoAPIClient: FamilientischAPI {
         lists[familyId]?.items.removeAll { $0.done }
     }
 
-    func acceptSuggestion(familyId: Int, suggestionId: Int, haveQuantity: Double?) async throws -> ShoppingItem {
+    func acceptSuggestion(familyId: Int, suggestionId: Int, haveQuantity: Double?) async throws -> ShoppingItem? {
         guard let s = lists[familyId]?.suggestions.first(where: { $0.id == suggestionId }) else { throw APIError.notFound }
         lists[familyId]?.suggestions.removeAll { $0.id == suggestionId }
+        if let q = s.quantity, let have = haveQuantity, have >= q { return nil }
         return try await addItem(familyId: familyId, ShoppingItemDraft(name: s.name, quantity: s.quantity, unit: s.unit,
                                                                        haveQuantity: haveQuantity, note: s.recipeTitle.map { "für \($0)" }))
     }

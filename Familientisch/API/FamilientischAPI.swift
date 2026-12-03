@@ -2,7 +2,7 @@ import Foundation
 
 /// Alles, was die App vom Server braucht. Die echte Umsetzung ist `NextcloudAPIClient`,
 /// für Vorschau und Demo gibt es `DemoAPIClient`.
-/// Der Vertrag ist in docs/API-CONTRACT.md beschrieben.
+/// Die Schnittstelle ist in nc_familytable/docs/API.md beschrieben (Kurzfassung: docs/API-CONTRACT.md).
 protocol FamilientischAPI: Sendable {
     // Familie
     func families() async throws -> [FamilySummary]
@@ -25,7 +25,8 @@ protocol FamilientischAPI: Sendable {
     func deleteItem(familyId: Int, itemId: Int) async throws
     func clearDone(familyId: Int) async throws
     /// „Brauchen wir“. Mit `haveQuantity` für „haben wir zum Teil“.
-    func acceptSuggestion(familyId: Int, suggestionId: Int, haveQuantity: Double?) async throws -> ShoppingItem
+    /// `nil`, wenn schon genug da ist (dann fällt der Vorschlag weg).
+    func acceptSuggestion(familyId: Int, suggestionId: Int, haveQuantity: Double?) async throws -> ShoppingItem?
     /// „Haben wir“
     func dismissSuggestion(familyId: Int, suggestionId: Int) async throws
     func acceptAllSuggestions(familyId: Int) async throws

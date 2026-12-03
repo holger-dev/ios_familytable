@@ -80,7 +80,11 @@ struct ItemEditor: View {
             unit: unit.trimmingCharacters(in: .whitespaces),
             haveQuantity: quantity == nil ? 0 : (have ?? 0),
             note: note.trimmingCharacters(in: .whitespacesAndNewlines))
-        if let q = quantity, let h = have, h >= q, !item.done { draft.done = true }
+        if let q = quantity, let h = have, h >= q {
+            // Alles da: abhaken statt „vorhanden ≥ benötigt“ zu speichern
+            draft.haveQuantity = 0
+            draft.done = true
+        }
         onSave(draft)
         dismiss()
     }

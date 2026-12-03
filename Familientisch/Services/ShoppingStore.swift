@@ -59,9 +59,12 @@ final class ShoppingStore {
 
     /// Teilmenge vorhanden, z. B. 0,5 l von 1 l. Ist alles da, wird der Artikel abgehakt.
     func setHave(_ item: ShoppingItem, _ have: Double) {
-        var draft = ShoppingItemDraft(haveQuantity: max(0, have))
-        if let q = item.quantity, have >= q { draft.done = true }
-        update(item, draft)
+        // Ist alles da, nur abhaken (der Server lehnt „vorhanden ≥ benötigt“ ab)
+        if let q = item.quantity, have >= q {
+            update(item, ShoppingItemDraft(haveQuantity: 0, done: true))
+        } else {
+            update(item, ShoppingItemDraft(haveQuantity: max(0, have)))
+        }
     }
 
     func delete(_ item: ShoppingItem) {
@@ -173,9 +176,14 @@ final class ShoppingStore {
             try await api.clearDone(familyId: familyId)
         case .acceptSuggestion(let sid, let tempId, let have):
             let item = try await api.acceptSuggestion(familyId: familyId, suggestionId: sid, haveQuantity: have)
-            state.resolve(tempId: tempId, to: item.id)
             state.server.suggestions.removeAll { $0.id == sid }
-            state.server.items.append(item)
+            if let item {
+                state.resolve(tempId: tempId, to: item.id)
+                state.server.items.append(item)
+            } else {
+                // Schon genug da: Vorschlag ist weg, spätere Änderungen daran auch
+                state.pending.removeAll { $0.touches(itemId: tempId) && $0 != op }
+            }
             return
         case .dismissSuggestion(let sid):
             do {

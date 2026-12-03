@@ -102,6 +102,7 @@ struct OfflineShoppingState: Codable, Hashable, Sendable {
         case .acceptSuggestion(let sid, let tempId, let have):
             guard let s = list.suggestions.first(where: { $0.id == sid }) else { return }
             list.suggestions.removeAll { $0.id == sid }
+            if let q = s.quantity, let have, have >= q { return }   // schon genug da
             list.items.append(ShoppingItem(id: tempId, name: s.name, quantity: s.quantity, unit: s.unit,
                                            haveQuantity: (have ?? 0) > 0 ? have : nil,
                                            note: s.recipeTitle.map { "für \($0)" }, done: false,

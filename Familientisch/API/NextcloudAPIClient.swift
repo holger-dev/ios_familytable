@@ -16,21 +16,27 @@ final class NextcloudAPIClient: FamilientischAPI, @unchecked Sendable {
     // MARK: Familie
 
     func families() async throws -> [FamilySummary] {
-        try await get("families")
+        let list: [NC.Family] = try await get("families")
+        return list.map(\.summary)
     }
 
     func family(_ familyId: Int) async throws -> FamilyDetail {
-        try await get("families/\(familyId)")
+        let f: NC.Family = try await get("families/\(familyId)")
+        return f.detail
     }
 
     // MARK: Wochenplan
 
     func plan(familyId: Int, week: ISOWeek) async throws -> WeekPlan {
-        try await get("families/\(familyId)/plan", query: ["week": week.description])
+        let plan: NC.Plan = try await get("families/\(familyId)/plan", query: ["week": week.description])
+        return plan.model
     }
 
     func addProposal(familyId: Int, _ proposal: NewProposal) async throws -> Proposal {
-        try await send("POST", "families/\(familyId)/proposals", body: proposal)
+        struct Body: Encodable { let date: String; let meal: Int; let title: String; let recipeId: String? }
+        let body = Body(date: proposal.date, meal: Int(proposal.meal) ?? 0, title: proposal.title, recipeId: proposal.recipeId)
+        let response: NC.ProposalResponse = try await send("POST", "families/\(familyId)/proposals", body: body)
+        return response.proposal.model
     }
 
     func deleteProposal(familyId: Int, proposalId: Int) async throws {
@@ -46,12 +52,12 @@ final class NextcloudAPIClient: FamilientischAPI, @unchecked Sendable {
     }
 
     func decide(familyId: Int, date: String, meal: String, proposalId: Int) async throws {
-        struct Body: Encodable { let date: String; let meal: String; let proposalId: Int }
-        try await sendEmpty("POST", "families/\(familyId)/decisions", body: Body(date: date, meal: meal, proposalId: proposalId))
+        struct Body: Encodable { let proposalId: Int }
+        try await sendEmpty("POST", "families/\(familyId)/decisions", body: Body(proposalId: proposalId))
     }
 
     func undecide(familyId: Int, date: String, meal: String) async throws {
-        try await sendEmpty("DELETE", "families/\(familyId)/decisions", query: ["date": date, "meal": meal])
+        try await sendEmpty("DELETE", "families/\(familyId)/decisions/\(date)/\(meal)")
     }
 
     func searchRecipes(familyId: Int, query: String) async throws -> [Recipe] {
@@ -61,15 +67,20 @@ final class NextcloudAPIClient: FamilientischAPI, @unchecked Sendable {
     // MARK: Einkaufsliste
 
     func shoppingList(familyId: Int) async throws -> ShoppingList {
-        try await get("families/\(familyId)/shopping")
+        let list: NC.Shopping = try await get("families/\(familyId)/shopping")
+        return list.model
     }
 
     func addItem(familyId: Int, _ draft: ShoppingItemDraft) async throws -> ShoppingItem {
-        try await send("POST", "families/\(familyId)/shopping/items", body: draft)
+        let item: NC.Item = try await send("POST", "families/\(familyId)/shopping/items",
+                                           body: NCItemPatch(draft: draft, isCreate: true))
+        return item.item
     }
 
     func updateItem(familyId: Int, itemId: Int, _ draft: ShoppingItemDraft) async throws -> ShoppingItem {
-        try await send("PATCH", "families/\(familyId)/shopping/items/\(itemId)", body: draft)
+        let item: NC.Item = try await send("PATCH", "families/\(familyId)/shopping/items/\(itemId)",
+                                           body: NCItemPatch(draft: draft))
+        return item.item
     }
 
     func deleteItem(familyId: Int, itemId: Int) async throws {
@@ -80,10 +91,16 @@ final class NextcloudAPIClient: FamilientischAPI, @unchecked Sendable {
         try await sendEmpty("POST", "families/\(familyId)/shopping/clear-done")
     }
 
-    func acceptSuggestion(familyId: Int, suggestionId: Int, haveQuantity: Double?) async throws -> ShoppingItem {
-        struct Body: Encodable { let haveQuantity: Double? }
-        return try await send("POST", "families/\(familyId)/shopping/suggestions/\(suggestionId)/accept",
-                              body: Body(haveQuantity: haveQuantity))
+    func acceptSuggestion(familyId: Int, suggestionId: Int, haveQuantity: Double?) async throws -> ShoppingItem? {
+        let path = "families/\(familyId)/shopping/suggestions/\(suggestionId)/accept"
+        let response: NC.AcceptResponse
+        if let haveQuantity, haveQuantity > 0 {
+            struct Body: Encodable { let haveQuantity: Double }
+            response = try await send("POST", path, body: Body(haveQuantity: haveQuantity))
+        } else {
+            response = try await send("POST", path, body: [String: String]())
+        }
+        return response.item?.item
     }
 
     func dismissSuggestion(familyId: Int, suggestionId: Int) async throws {
@@ -146,7 +163,7 @@ final class NextcloudAPIClient: FamilientischAPI, @unchecked Sendable {
     }
 
     private struct Empty: Encodable {}
-    private struct ErrorBody: Decodable { let message: String? }
+    private struct ErrorBody: Decodable { let error: String?; let message: String? }
 
     private func get<T: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> T {
         let data = try await perform(request("GET", path, query: query, body: Optional<Empty>.none))
@@ -211,11 +228,13 @@ final class NextcloudAPIClient: FamilientischAPI, @unchecked Sendable {
             }
         }
         guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
-        let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.message
+        let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
+        let message = body?.error ?? body?.message
         switch http.statusCode {
         case 200..<300: return data.isEmpty ? Data("{}".utf8) : data
         case 401: throw APIError.unauthorized
         case 403: throw APIError.forbidden(message)
+        case 400: throw APIError.server(status: 400, message: message ?? "Ungültige Eingabe.")
         case 404:
             // HTML-404 heißt meist: App nicht installiert
             let isJSON = (http.value(forHTTPHeaderField: "Content-Type") ?? "").contains("json")
