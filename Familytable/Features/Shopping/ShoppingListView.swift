@@ -70,6 +70,7 @@ struct ShoppingListView: View {
                 }
             }
             .toast($toast)
+            .task { await store.sync() }   // beim Öffnen des Tabs: Stand des Plans frisch holen
             .refreshable { await store.sync() }
             .sensoryFeedback(.success, trigger: store.doneItems.count)
             .sensoryFeedback(.impact(weight: .light), trigger: lastAdded)

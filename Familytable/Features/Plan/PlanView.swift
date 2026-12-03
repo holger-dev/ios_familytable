@@ -56,7 +56,9 @@ struct PlanView: View {
     }
 
     private func scrollToToday(_ proxy: ScrollViewProxy) {
-        guard let today = store.plan?.days.first(where: { DayFormat.isToday($0.date) }) else { return }
+        // Gibt es oben etwas zu tun (festlegen, Liste aktualisieren), bleibt die Phasenkarte sichtbar
+        guard let plan = store.plan, plan.effectivePhase == .voting,
+              let today = plan.days.first(where: { DayFormat.isToday($0.date) }) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             withAnimation { proxy.scrollTo(today.date, anchor: .top) }
         }
