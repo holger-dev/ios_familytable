@@ -151,7 +151,9 @@ private struct KioskWeek: View {
                     }
                 }
                 .onAppear {
-                    if let today = store.plan?.days.first(where: { DayFormat.isToday($0.date) }) {
+                    // Erst nach dem Layout springen, sonst landet die Liste halb zwischen zwei Tagen
+                    guard let today = store.plan?.days.first(where: { DayFormat.isToday($0.date) }) else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                         proxy.scrollTo(today.date, anchor: .top)
                     }
                 }

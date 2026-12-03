@@ -72,7 +72,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Erinnerungen")
                 } footer: {
-                    Text("Die Erinnerungen kommen von deinem iPhone selbst. Damit sie stimmen, öffne die App ab und zu.")
+                    Text("Die Erinnerungen kommen von diesem Gerät selbst. Damit sie stimmen, öffne die App ab und zu.")
                 }
                 .onChange(of: [remindVoting, remindShopping]) { _, _ in reschedule() }
                 .onChange(of: [votingLead, shoppingLead]) { _, _ in reschedule() }
@@ -82,7 +82,7 @@ struct SettingsView: View {
                         LabeledContent("Modus", value: "Demo")
                         Button("Demo beenden") { model.leave() }
                     } else if model.isLocal {
-                        LabeledContent("Modus", value: "Nur auf diesem iPhone")
+                        LabeledContent("Modus", value: "Nur auf diesem Gerät")
                         Button("Mit Nextcloud verbinden") { model.leave() }
                         Button("Lokale Daten löschen", role: .destructive) { confirmDeleteLocal = true }
                     } else if let c = model.credentials {
@@ -107,7 +107,7 @@ struct SettingsView: View {
             .confirmationDialog("Lokale Daten löschen?", isPresented: $confirmDeleteLocal, titleVisibility: .visible) {
                 Button("Löschen", role: .destructive) { model.deleteLocalData() }
             } message: {
-                Text("Wochenplan und Einkaufsliste auf diesem iPhone werden endgültig gelöscht.")
+                Text("Wochenplan und Einkaufsliste auf diesem Gerät werden endgültig gelöscht.")
             }
         }
     }

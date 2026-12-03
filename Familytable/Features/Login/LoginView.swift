@@ -59,7 +59,7 @@ struct LoginView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Label("Ohne Nextcloud", systemImage: "iphone")
                             .font(.headline)
-                        Text("Wochenplan und Einkaufsliste nur auf diesem iPhone, ohne Konto und ohne Server.")
+                        Text("Wochenplan und Einkaufsliste nur auf diesem Gerät, ohne Konto und ohne Server.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Button {
