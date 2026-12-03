@@ -36,6 +36,10 @@ struct SettingsView: View {
                     }
                 }
 
+                if let family = model.family, family.isParent || family.shoppingDay != nil {
+                    ShoppingDaySection(family: family)
+                }
+
                 if let family = model.family, !model.isLocal {
                     Section {
                         ForEach(family.members) { member in
@@ -180,5 +184,56 @@ struct LocalFamilyEditor: View {
             .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty
                       || meals.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty })
         }
+    }
+}
+
+/// Fester Einkaufstag, z. B. Samstag 10:00. Eltern stellen ihn ein, alle sehen ihn.
+private struct ShoppingDaySection: View {
+    @Environment(AppModel.self) private var model
+    let family: FamilyDetail
+    @State private var weekday: Int
+    @State private var time: Date
+
+    init(family: FamilyDetail) {
+        self.family = family
+        _weekday = State(initialValue: family.shoppingDay?.weekday ?? 0)
+        let parts = (family.shoppingDay?.time ?? "10:00").split(separator: ":").compactMap { Int($0) }
+        let date = Calendar.current.date(bySettingHour: parts.first ?? 10, minute: parts.count > 1 ? parts[1] : 0,
+                                         second: 0, of: Date()) ?? Date()
+        _time = State(initialValue: date)
+    }
+
+    var body: some View {
+        Section {
+            if family.isParent {
+                Picker("Tag", selection: $weekday) {
+                    Text("Kein fester Tag").tag(0)
+                    ForEach(1...7, id: \.self) { Text(ShoppingDay.weekdayNames[$0 - 1]).tag($0) }
+                }
+                if weekday != 0 {
+                    DatePicker("Uhrzeit", selection: $time, displayedComponents: .hourAndMinute)
+                }
+            } else if let day = family.shoppingDay {
+                LabeledContent("Einkauf", value: day.label)
+            }
+            if let next = family.nextShopping {
+                LabeledContent("Nächster Einkauf", value: DayFormat.deadline(next))
+            }
+        } header: {
+            Text("Einkaufstag")
+        } footer: {
+            Text("Am Einkaufstag erinnert die App vorher daran, die Liste zu prüfen.")
+        }
+        .onChange(of: weekday) { _, _ in save() }
+        .onChange(of: time) { _, _ in save() }
+    }
+
+    private func save() {
+        guard family.isParent else { return }
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: time)
+        let day = weekday == 0 ? nil
+            : ShoppingDay(weekday: weekday, time: String(format: "%02d:%02d", comps.hour ?? 10, comps.minute ?? 0))
+        guard day != family.shoppingDay else { return }
+        Task { await model.setShoppingDay(day) }
     }
 }

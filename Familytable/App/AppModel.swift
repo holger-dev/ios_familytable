@@ -133,6 +133,18 @@ final class AppModel {
         await plan?.load()
     }
 
+    /// Fester Einkaufstag der Familie (Eltern).
+    func setShoppingDay(_ day: ShoppingDay?) async {
+        guard let api, let id = family?.id else { return }
+        do {
+            try await api.setShoppingDay(familyId: id, day)
+            await select(id)
+            await updateReminders()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     // MARK: Familien
 
     var selectedFamilyId: Int? {
@@ -201,7 +213,7 @@ final class AppModel {
             }
         }
         await ReminderScheduler.scheduleShopping(familyId: family.id, familyName: family.name,
-                                                 deadline: shopping?.list.deadline)
+                                                 deadline: shopping?.list.deadline, shoppingDay: family.nextShopping)
     }
 
     // MARK: Netz

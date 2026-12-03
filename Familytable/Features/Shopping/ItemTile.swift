@@ -12,6 +12,8 @@ struct ItemTile: View {
     var style: Style = .open
     var isPending = false
     var isFrequent = false
+    /// Zutat eines Gerichts aus dem Wochenplan
+    var isFromPlan = false
 
     var body: some View {
         VStack(spacing: 6) {
@@ -58,6 +60,12 @@ struct ItemTile: View {
                     .padding(6)
                     .foregroundStyle(foreground.opacity(0.8))
                     .accessibilityLabel("Noch nicht übertragen")
+            } else if isFromPlan {
+                Image(systemName: "fork.knife")
+                    .font(.caption2)
+                    .padding(7)
+                    .foregroundStyle(foreground.opacity(0.85))
+                    .accessibilityLabel("Aus dem Wochenplan")
             } else if isFrequent {
                 Image(systemName: "clock.arrow.circlepath")
                     .font(.caption2)

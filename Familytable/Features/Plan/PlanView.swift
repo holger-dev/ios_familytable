@@ -7,6 +7,7 @@ struct PlanView: View {
     @Bindable var store: PlanStore
     let family: FamilyDetail
     @State private var selected: ProposalTarget?
+    @State private var toast: String?
 
     private var canEdit: Bool { family.isParent || !(store.plan?.locked ?? false) }
 
@@ -18,8 +19,7 @@ struct PlanView: View {
                         WeekHeader(store: store)
                         if store.isOffline { OfflineBanner() }
                         if let plan = store.plan {
-                            DeadlineInfo(plan: plan, isParent: family.isParent)
-                            WeekProgress(plan: plan)
+                            PhaseCard(plan: plan, family: family, store: store, shopping: model.shopping) { toast = $0 }
                             ForEach(plan.days) { day in
                                 DayCard(day: day, canEdit: canEdit) { meal in
                                     selected = ProposalTarget(date: day.date, meal: meal.key, label: meal.label)
@@ -39,6 +39,7 @@ struct PlanView: View {
             }
             .navigationTitle("Wochenplan")
             .familySwitcher()
+            .toast($toast)
             .refreshable { await store.load() }
             .sheet(item: $selected) { target in
                 MealSheet(store: store, family: family, target: target, canEdit: canEdit)
@@ -58,26 +59,6 @@ struct PlanView: View {
         guard let today = store.plan?.days.first(where: { DayFormat.isToday($0.date) }) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             withAnimation { proxy.scrollTo(today.date, anchor: .top) }
-        }
-    }
-}
-
-/// „5 von 14 Mahlzeiten festgelegt“
-private struct WeekProgress: View {
-    let plan: WeekPlan
-
-    var body: some View {
-        let meals = plan.days.flatMap(\.meals)
-        let decided = meals.filter { $0.decision != nil }.count
-        let open = meals.filter { $0.decision == nil && !$0.proposals.isEmpty }.count
-        if !meals.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                ProgressView(value: Double(decided), total: Double(meals.count))
-                    .tint(.green)
-                Text("\(decided) von \(meals.count) Mahlzeiten festgelegt" + (open > 0 ? " · \(open) in Abstimmung" : ""))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
         }
     }
 }
@@ -256,30 +237,6 @@ private struct WeekHeader: View {
             }
         }
         .padding(.bottom, store.week != .current ? 14 : 0)
-    }
-}
-
-private struct DeadlineInfo: View {
-    let plan: WeekPlan
-    let isParent: Bool
-
-    var body: some View {
-        if let deadline = plan.deadline {
-            let passed = deadline < Date()
-            Label {
-                if passed {
-                    Text(isParent
-                         ? "Abstimmung beendet (\(DayFormat.deadline(deadline))). Als Elternteil kannst du weiter ändern."
-                         : "Abstimmung beendet (\(DayFormat.deadline(deadline))). Jetzt entscheiden die Eltern.")
-                } else {
-                    Text("Vorschlagen und abstimmen bis \(DayFormat.deadline(deadline))")
-                }
-            } icon: {
-                Image(systemName: passed ? "lock.fill" : "clock")
-            }
-            .font(.footnote)
-            .foregroundStyle(passed ? Color.secondary : Color.primary)
-        }
     }
 }
 

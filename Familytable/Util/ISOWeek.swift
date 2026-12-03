@@ -98,6 +98,16 @@ enum DayFormat {
         return f.string(from: date)
     }
 
+    /// "Mo"
+    static func weekdayShort(for isoDate: String) -> String {
+        guard let date = isoDay.date(from: isoDate) else { return isoDate }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_DE")
+        f.timeZone = ISOWeek.calendar.timeZone
+        f.dateFormat = "EEEEEE"
+        return f.string(from: date)
+    }
+
     /// "30.11."
     static func shortDate(for isoDate: String) -> String {
         guard let date = isoDay.date(from: isoDate) else { return isoDate }

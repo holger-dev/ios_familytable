@@ -34,8 +34,60 @@ struct FamilyDetail: Codable, Identifiable, Hashable, Sendable {
     var meals: [MealSlot]
     /// Zeitzone der Familie, z. B. "Europe/Berlin".
     var timezone: String?
+    /// Fester Einkaufstag, z. B. Samstag 10:00
+    var shoppingDay: ShoppingDay? = nil
+    /// Nächster Einkauf laut Einkaufstag
+    var nextShopping: Date? = nil
 
     var isParent: Bool { role == .parent }
+}
+
+struct ShoppingDay: Codable, Hashable, Sendable {
+    /// 1 = Montag … 7 = Sonntag
+    var weekday: Int
+    /// "10:00"
+    var time: String
+
+    static let weekdayNames = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+    var label: String {
+        let name = (1...7).contains(weekday) ? Self.weekdayNames[weekday - 1] : "?"
+        return "\(name), \(time) Uhr"
+    }
+
+    /// Nächster Termin ab `from` (in der Zeitzone der App).
+    func next(from date: Date = Date(), calendar: Calendar = ISOWeek.calendar) -> Date? {
+        let parts = time.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return nil }
+        var comps = DateComponents()
+        comps.weekday = weekday % 7 + 1   // Calendar: 1 = Sonntag
+        comps.hour = parts[0]
+        comps.minute = parts[1]
+        return calendar.nextDate(after: date, matching: comps, matchingPolicy: .nextTime)
+    }
+}
+
+/// Wo die Woche steht: abstimmen → festlegen → einkaufen.
+enum PlanPhase: String, Codable, Hashable, Sendable {
+    case voting, deciding, shopping, past
+}
+
+struct PlanStats: Codable, Hashable, Sendable {
+    var slots: Int
+    var decided: Int
+    var undecidedWithLeader: Int
+}
+
+/// Hat sich der Wochenplan seit dem letzten Abgleich der Einkaufsliste geändert?
+struct PlanSyncState: Codable, Hashable, Sendable {
+    var pending: Bool
+    var newDishes: Int
+    var removedDishes: Int
+}
+
+struct ShoppingSyncResult: Codable, Hashable, Sendable {
+    var added: Int
+    var removed: Int
+    var dishes: Int
 }
 
 // MARK: - Wochenplan
@@ -48,6 +100,31 @@ struct WeekPlan: Codable, Hashable, Sendable {
     /// true, wenn der Stichtag vorbei ist (Kinder können dann nichts mehr ändern).
     var locked: Bool
     var days: [PlanDay]
+    var phase: PlanPhase? = nil
+    var stats: PlanStats? = nil
+    var shoppingSync: PlanSyncState? = nil
+
+    /// Phase und Zahlen; berechnet, falls der Server sie nicht liefert.
+    var effectivePhase: PlanPhase {
+        if let phase { return phase }
+        if let week = ISOWeek(string: week), week < .current { return .past }
+        let stats = effectiveStats
+        guard let deadline else {
+            // Ohne Stichtag (nur auf diesem iPhone): Phase ergibt sich aus dem Stand
+            if stats.undecidedWithLeader > 0 { return .deciding }
+            return stats.decided > 0 ? .shopping : .voting
+        }
+        if deadline > Date() { return .voting }
+        return stats.undecidedWithLeader > 0 ? .deciding : .shopping
+    }
+
+    var effectiveStats: PlanStats {
+        if let stats { return stats }
+        let meals = days.flatMap(\.meals)
+        return PlanStats(slots: meals.count,
+                         decided: meals.filter { $0.decision != nil }.count,
+                         undecidedWithLeader: meals.filter { $0.decision == nil && ($0.rankedProposals.first?.votes ?? 0) > 0 }.count)
+    }
 }
 
 struct PlanDay: Codable, Identifiable, Hashable, Sendable {
@@ -124,6 +201,7 @@ struct ShoppingList: Codable, Hashable, Sendable {
     var locked: Bool
     var items: [ShoppingItem]
     var suggestions: [IngredientSuggestion]
+    var planSync: PlanSyncState? = nil
 }
 
 struct ShoppingItem: Codable, Identifiable, Hashable, Sendable {
@@ -140,6 +218,10 @@ struct ShoppingItem: Codable, Identifiable, Hashable, Sendable {
     var updatedAt: Date?
     /// Symbol vom Server (Emoji), sonst aus dem eingebauten Katalog
     var icon: String? = nil
+    /// Kommt aus dem Wochenplan (Zutat eines festgelegten Gerichts)
+    var fromPlan: Bool? = nil
+    /// z. B. „Pfannkuchen · Mo 07.12.“
+    var source: String? = nil
 
     var amount: Quantity? {
         guard let quantity else { return nil }

@@ -93,6 +93,17 @@ final class PlanStore {
         await run { try await api.undecide(familyId: familyId, date: date, meal: meal) }
     }
 
+    /// Legt alle offenen Mahlzeiten mit Spitzenreiter fest (Eltern). Gibt eine Meldung zurück.
+    func decideLeaders() async -> String? {
+        var message: String?
+        await run {
+            let n = try await api.decideLeaders(familyId: familyId, week: week)
+            message = n == 0 ? "Es gab nichts festzulegen."
+                : n == 1 ? "1 Mahlzeit festgelegt." : "\(n) Mahlzeiten festgelegt."
+        }
+        return message
+    }
+
     var hasCookbook: Bool { api.hasCookbook }
 
     func searchRecipes(_ query: String) async -> [Recipe] {

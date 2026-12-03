@@ -123,6 +123,32 @@ final class NextcloudAPIClient: FamilytableAPI, @unchecked Sendable {
         try await sendEmpty("PUT", "families/\(familyId)/shopping/deadline", body: Body(deadline: deadline))
     }
 
+    func decideLeaders(familyId: Int, week: ISOWeek) async throws -> Int {
+        struct Response: Decodable { let decided: Int }
+        let r: Response = try await send("POST", "families/\(familyId)/plan/decide-leaders", body: ["week": week.description])
+        return r.decided
+    }
+
+    func syncShoppingWithPlan(familyId: Int, week: ISOWeek?) async throws -> ShoppingSyncResult {
+        let body: [String: String] = week.map { ["week": $0.description] } ?? [:]
+        let r: NC.SyncResponse = try await send("POST", "families/\(familyId)/shopping/sync", body: body)
+        return ShoppingSyncResult(added: r.added ?? 0, removed: r.removed ?? 0, dishes: r.dishes ?? 0)
+    }
+
+    func setShoppingDay(familyId: Int, _ day: ShoppingDay?) async throws {
+        struct Body: Encodable {
+            let weekday: Int?
+            let time: String?
+            enum CodingKeys: String, CodingKey { case shoppingWeekday, shoppingTime }
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(weekday, forKey: .shoppingWeekday)   // null entfernt den Einkaufstag
+                try c.encode(time, forKey: .shoppingTime)
+            }
+        }
+        try await sendEmpty("PUT", "families/\(familyId)", body: Body(weekday: day?.weekday, time: day?.time))
+    }
+
     func shoppingUsage(familyId: Int) async throws -> [ItemUsage.Entry] {
         let list: [NC.Usage] = try await get("families/\(familyId)/shopping/usage", query: ["limit": "500"])
         return list.map(\.entry)

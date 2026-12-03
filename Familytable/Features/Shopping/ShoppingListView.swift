@@ -14,6 +14,7 @@ struct ShoppingListView: View {
     @State private var partial: PartialTarget?
     @State private var editingDeadline = false
     @State private var lastAdded: String?
+    @State private var toast: String?
     @FocusState private var addFocused: Bool
 
     private var canAdd: Bool { family.isParent || !store.list.locked }
@@ -28,6 +29,9 @@ struct ShoppingListView: View {
                         OfflineBanner(pending: store.pendingCount)
                     }
                     deadlineRow
+                    if !isPicking, let sync = store.planSync, sync.pending, store.canSyncWithPlan {
+                        PlanSyncBanner(sync: sync, isWorking: store.isSyncingPlan) { syncWithPlan() }
+                    }
                     if canAdd { addField }
 
                     if isPicking && canAdd {
@@ -54,6 +58,18 @@ struct ShoppingListView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Einkauf")
             .familySwitcher()
+            .toolbar {
+                if store.canSyncWithPlan {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { syncWithPlan() } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                        }
+                        .disabled(store.isSyncingPlan)
+                        .accessibilityLabel("Einkaufsliste mit dem Wochenplan abgleichen")
+                    }
+                }
+            }
+            .toast($toast)
             .refreshable { await store.sync() }
             .sensoryFeedback(.success, trigger: store.doneItems.count)
             .sensoryFeedback(.impact(weight: .light), trigger: lastAdded)
@@ -81,6 +97,12 @@ struct ShoppingListView: View {
             } message: {
                 Text(store.errorMessage ?? "")
             }
+        }
+    }
+
+    private func syncWithPlan() {
+        Task {
+            if let message = await store.syncWithPlan() { toast = message }
         }
     }
 
@@ -217,7 +239,7 @@ struct ShoppingListView: View {
                         } label: {
                             ItemTile(name: item.name, emoji: item.icon ?? item.catalogItem?.emoji, category: item.category,
                                      detail: detail?.text, detailHighlighted: detail?.highlighted ?? false,
-                                     style: .open, isPending: item.id < 0)
+                                     style: .open, isPending: item.id < 0, isFromPlan: item.fromPlan == true)
                         }
                         .buttonStyle(.plain)
                         .contextMenu { itemMenu(item) }
@@ -284,6 +306,11 @@ struct ShoppingListView: View {
     // MARK: Einkaufstermin
 
     @ViewBuilder private var deadlineRow: some View {
+        if let next = family.nextShopping {
+            Label("Nächster Einkauf: \(DayFormat.deadline(next))", systemImage: "cart.badge.clock")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
         let deadline = store.list.deadline
         if deadline != nil || family.isParent {
             HStack {
@@ -326,7 +353,8 @@ struct ShoppingListView: View {
                         .buttonStyle(.borderless)
                 }
             }
-            Text("Zutaten aus dem Wochenplan").font(.caption).foregroundStyle(.secondary)
+            Text("Zutaten der festgelegten Gerichte. Was ihr noch habt, landet nicht auf der Liste.")
+                .font(.caption).foregroundStyle(.secondary)
             ForEach(store.suggestions) { s in
                 let c = ItemCatalog.match(s.name)
                 HStack(alignment: .center, spacing: 12) {
@@ -341,7 +369,7 @@ struct ShoppingListView: View {
                             }
                         }
                         if let recipe = s.recipeTitle {
-                            Text(recipe).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(s.date.map { "\(recipe) · \(DayFormat.weekdayShort(for: $0)) \(DayFormat.shortDate(for: $0))" } ?? recipe).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                     Spacer(minLength: 0)
@@ -372,5 +400,42 @@ struct ShoppingListView: View {
         }
         .padding(16)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+/// „Der Wochenplan hat sich geändert“ mit Knopf zum Abgleichen.
+struct PlanSyncBanner: View {
+    let sync: PlanSyncState
+    let isWorking: Bool
+    let action: () -> Void
+
+    private var detail: String {
+        var parts: [String] = []
+        if sync.newDishes > 0 { parts.append(sync.newDishes == 1 ? "1 neues Gericht" : "\(sync.newDishes) neue Gerichte") }
+        if sync.removedDishes > 0 { parts.append(sync.removedDishes == 1 ? "1 Gericht abgewählt" : "\(sync.removedDishes) Gerichte abgewählt") }
+        return parts.isEmpty ? "Der Wochenplan hat sich geändert." : parts.joined(separator: ", ") + "."
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "fork.knife.circle.fill").font(.title2).foregroundStyle(Color.accentColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Neues im Wochenplan").font(.subheadline.weight(.semibold))
+                    Text(detail + " Eigene Einträge bleiben, wie sie sind.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            Button(action: action) {
+                HStack {
+                    if isWorking { ProgressView().controlSize(.small) }
+                    Text("Einkaufsliste aktualisieren").frame(maxWidth: .infinity)
+                }
+            }
+            .glassProminentButton()
+            .disabled(isWorking)
+        }
+        .padding(14)
+        .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), tint: Color.accentColor.opacity(0.12))
     }
 }

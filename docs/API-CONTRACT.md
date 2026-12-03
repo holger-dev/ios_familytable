@@ -17,6 +17,11 @@ Abweichungen zwischen Server und App:
 | `haveQuantity ≥ quantity` wird abgelehnt (400) | App hakt stattdessen ab (`done: true`, `haveQuantity: null`) |
 | `accept` liefert `{item \| null, removed}` | `acceptSuggestion` gibt `ShoppingItem?` zurück |
 | Fehler `{"error": "…"}` | wird als Meldung angezeigt |
+| `phase`, `stats`, `shoppingSync` (Plan) | `WeekPlan.effectivePhase/effectiveStats` rechnen nach, falls ein älterer Server sie nicht liefert |
+| `POST …/plan/decide-leaders` | „Spitzenreiter übernehmen“ (Eltern, Phase „Festlegen“) |
+| `POST …/shopping/sync` → `{added, removed, dishes}` | „Einkaufsliste aktualisieren“ im Wochenplan, Banner und Knopf in der Einkaufsliste |
+| `shoppingDay`, `nextShopping`; `PUT /families/{id}` `{shoppingWeekday, shoppingTime}` | Einkaufstag in den Einstellungen, Erinnerung vor dem Einkauf |
+| Artikel `fromPlan` / `decisionId`, `source` | Gabel-Symbol auf der Kachel |
 
 ## Offline
 

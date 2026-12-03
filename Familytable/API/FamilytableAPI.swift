@@ -35,6 +35,14 @@ protocol FamilytableAPI: Sendable {
     func acceptAllSuggestions(familyId: Int) async throws
     func setShoppingDeadline(familyId: Int, deadline: Date?) async throws
 
+    // Ablauf: Spitzenreiter festlegen, Einkaufsliste mit dem Plan abgleichen, Einkaufstag
+    /// Legt jede offene Mahlzeit der Woche mit Spitzenreiter fest (Eltern). Antwort: Anzahl.
+    func decideLeaders(familyId: Int, week: ISOWeek) async throws -> Int
+    /// Zutaten festgelegter Gerichte als Vorschläge auf die Liste, Zutaten abgewählter Gerichte runter.
+    /// Eigene und gekaufte Artikel bleiben unangetastet.
+    func syncShoppingWithPlan(familyId: Int, week: ISOWeek?) async throws -> ShoppingSyncResult
+    func setShoppingDay(familyId: Int, _ day: ShoppingDay?) async throws
+
     // Gedächtnis der Schnelleingabe (nur mit Server, lokal bleibt es auf dem Gerät)
     func shoppingUsage(familyId: Int) async throws -> [ItemUsage.Entry]
     func forgetUsage(familyId: Int, name: String) async throws

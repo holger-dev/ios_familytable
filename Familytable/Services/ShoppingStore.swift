@@ -143,6 +143,46 @@ final class ShoppingStore {
         }
     }
 
+    /// Abgleich mit dem Plan gibt es nur mit Rezepten (Nextcloud bzw. Demo).
+    var canSyncWithPlan: Bool { api.hasCookbook }
+
+    /// Hat sich der Plan seit dem letzten Abgleich geändert?
+    var planSync: PlanSyncState? { state.server.planSync }
+    private(set) var isSyncingPlan = false
+
+    /// Zutaten neu festgelegter Gerichte als Vorschläge holen, abgewählte entfernen.
+    /// Eigene und erledigte Artikel bleiben. Gibt eine Meldung für die Anzeige zurück.
+    func syncWithPlan(week: ISOWeek? = nil) async -> String? {
+        isSyncingPlan = true
+        defer { isSyncingPlan = false }
+        await sync()   // erst eigene Änderungen übertragen
+        do {
+            let r = try await api.syncShoppingWithPlan(familyId: familyId, week: week)
+            await sync()
+            return Self.message(for: r)
+        } catch let error as APIError where error.isTransient {
+            isOffline = true
+            errorMessage = "Ohne Verbindung kann die Liste nicht mit dem Plan abgeglichen werden."
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        return nil
+    }
+
+    static func message(for r: ShoppingSyncResult) -> String {
+        if r.added == 0 && r.removed == 0 { return "Die Liste passt schon zum Plan." }
+        var parts: [String] = []
+        if r.added > 0 {
+            parts.append(r.added == 1 ? "1 Zutat vorgeschlagen" : "\(r.added) Zutaten vorgeschlagen")
+        }
+        if r.removed > 0 {
+            parts.append(r.removed == 1 ? "1 Zutat entfernt" : "\(r.removed) Zutaten entfernt")
+        }
+        var text = parts.joined(separator: ", ")
+        if r.dishes > 0 { text += r.dishes == 1 ? " (1 Gericht)" : " (\(r.dishes) Gerichte)" }
+        return text + "."
+    }
+
     private func perform(_ op: PendingShoppingOp) {
         state.enqueue(op)
         persist()

@@ -66,6 +66,44 @@ final class NextcloudDTOTests: XCTestCase {
         XCTAssertEqual(family.members.first?.displayName, "Mama")
     }
 
+    func testPhaseSyncAndShoppingDay() throws {
+        let plan = try decode(NC.Plan.self, """
+        {"week":"2026-W50","voteDeadline":null,"canEdit":true,"days":[],"phase":"deciding",
+         "stats":{"slots":14,"decided":5,"undecidedWithLeader":3},
+         "shoppingSync":{"pending":true,"newDishes":2,"removedDishes":0}}
+        """).model
+        XCTAssertEqual(plan.effectivePhase, .deciding)
+        XCTAssertEqual(plan.effectiveStats.undecidedWithLeader, 3)
+        XCTAssertEqual(plan.shoppingSync?.newDishes, 2)
+
+        let family = try decode(NC.Family.self, """
+        {"id":1,"name":"F","isParent":true,"meals":["Abendessen"],
+         "shoppingDay":{"weekday":6,"time":"10:00"},"nextShopping":"2026-12-05T10:00:00+01:00"}
+        """).detail
+        XCTAssertEqual(family.shoppingDay?.label, "Samstag, 10:00 Uhr")
+        XCTAssertNotNil(family.nextShopping)
+
+        let list = try decode(NC.Shopping.self, """
+        {"deadline":null,"canAdd":true,"suggestions":[],"planSync":{"pending":false,"newDishes":0,"removedDishes":0},
+         "items":[{"id":1,"name":"Mehl","status":"open","done":false,"source":"Pfannkuchen · Mo 07.12.","decisionId":3},
+                  {"id":2,"name":"Brot","status":"open","done":false,"decisionId":null}]}
+        """).model
+        XCTAssertEqual(list.items.map { $0.fromPlan == true }, [true, false])
+        XCTAssertEqual(list.planSync?.pending, false)
+    }
+
+    func testShoppingDayNextDate() throws {
+        // Do, 03.12.2026 12:00 → nächster Samstag 10:00 ist der 05.12.
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 12))!
+        let next = try XCTUnwrap(ShoppingDay(weekday: 6, time: "10:00").next(from: now, calendar: cal))
+        let c = cal.dateComponents([.day, .hour, .weekday], from: next)
+        XCTAssertEqual(c.day, 5)
+        XCTAssertEqual(c.hour, 10)
+        XCTAssertEqual(c.weekday, 7)
+    }
+
     func testAcceptWithoutItem() throws {
         let r = try decode(NC.AcceptResponse.self, #"{"item":null,"removed":true}"#)
         XCTAssertNil(r.item)
@@ -96,5 +134,57 @@ final class LocalModeTests: XCTestCase {
         let plan = try await api.plan(familyId: 1, week: .current)
         XCTAssertEqual(plan.days.first?.meals.map(\.key), ["0", "1"])
         XCTAssertTrue(api.hasCookbook)
+    }
+
+    func testDecideLeadersAndSyncKeepsOwnItems() async throws {
+        let api = LocalAPIClient(mode: .demo)
+        // Eigener Artikel bleibt
+        _ = try await api.addItem(familyId: 1, ShoppingItemDraft(name: "Schokolade"))
+        let decided = try await api.decideLeaders(familyId: 1, week: .current)
+        XCTAssertGreaterThan(decided, 0)
+        let plan = try await api.plan(familyId: 1, week: .current)
+        XCTAssertEqual(plan.effectiveStats.undecidedWithLeader, 0)
+
+        let result = try await api.syncShoppingWithPlan(familyId: 1, week: nil)
+        let list = try await api.shoppingList(familyId: 1)
+        XCTAssertEqual(list.planSync?.pending, false)
+        XCTAssertEqual(result.added > 0, result.dishes > 0)
+        XCTAssertTrue(list.items.contains { $0.name == "Schokolade" })
+
+        // Zweiter Abgleich ändert nichts
+        let again = try await api.syncShoppingWithPlan(familyId: 1, week: nil)
+        XCTAssertEqual(again.added, 0)
+        XCTAssertEqual(again.removed, 0)
+    }
+
+    func testUndecideRemovesPlanItemsButNotDone() async throws {
+        let api = LocalAPIClient(mode: .demo)
+        let today = DayFormat.isoDay.string(from: Date())
+        // Pfannkuchen (heute Abend) ist schon abgeglichen: Mehl annehmen, dann Festlegung aufheben
+        let before = try await api.shoppingList(familyId: 1)
+        let mehl = try XCTUnwrap(before.suggestions.first { $0.name == "Mehl" })
+        let accepted = try await api.acceptSuggestion(familyId: 1, suggestionId: mehl.id, haveQuantity: nil)
+        let item = try XCTUnwrap(accepted)
+        XCTAssertEqual(item.fromPlan, true)
+        try await api.undecide(familyId: 1, date: today, meal: "1")
+        let pending = try await api.shoppingList(familyId: 1)
+        XCTAssertEqual(pending.planSync?.removedDishes, 1)
+        let r = try await api.syncShoppingWithPlan(familyId: 1, week: nil)
+        XCTAssertGreaterThan(r.removed, 0)
+        let list = try await api.shoppingList(familyId: 1)
+        XCTAssertFalse(list.items.contains { $0.id == item.id })
+        XCTAssertTrue(list.items.contains { $0.name == "Brot" })   // erledigt, bleibt
+    }
+
+    func testLocalModeHasNoPhaseWithoutProposals() {
+        let plan = WeekPlan(week: ISOWeek.current.description, deadline: nil, locked: false, days: [])
+        XCTAssertEqual(plan.effectivePhase, .voting)
+    }
+
+    func testSyncMessage() {
+        XCTAssertEqual(ShoppingStore.message(for: ShoppingSyncResult(added: 3, removed: 0, dishes: 1)),
+                       "3 Zutaten vorgeschlagen (1 Gericht).")
+        XCTAssertEqual(ShoppingStore.message(for: ShoppingSyncResult(added: 0, removed: 0, dishes: 0)),
+                       "Die Liste passt schon zum Plan.")
     }
 }
