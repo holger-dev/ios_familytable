@@ -267,8 +267,13 @@ final class ShoppingStore {
             return
         case .update(let id, let draft):
             guard id > 0 else { return }
-            let item = try await api.updateItem(familyId: familyId, itemId: id, draft)
-            if let idx = state.server.items.firstIndex(where: { $0.id == id }) { state.server.items[idx] = item }
+            do {
+                let item = try await api.updateItem(familyId: familyId, itemId: id, draft)
+                if let idx = state.server.items.firstIndex(where: { $0.id == id }) { state.server.items[idx] = item }
+            } catch APIError.notFound {
+                // Jemand anderes hat den Artikel inzwischen gelöscht oder zusammengeführt: Änderung still verwerfen
+                state.server.items.removeAll { $0.id == id }
+            }
             return
         case .delete(let id):
             guard id > 0 else { return }
