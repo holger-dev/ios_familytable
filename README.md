@@ -1,6 +1,6 @@
-# Familientisch für iOS
+# Familytable für iOS
 
-Native SwiftUI-App zur Nextcloud-App [Familientisch](https://github.com/holger-dev/nc_familytable):
+Native SwiftUI-App zur Nextcloud-App [Familytable](https://github.com/holger-dev/nc_familytable):
 Essens-Wochenplan mit Vorschlägen und Abstimmung, Einkaufsliste mit Teilmengen, auch ohne Netz.
 
 ## Funktionen
@@ -19,28 +19,28 @@ Essens-Wochenplan mit Vorschlägen und Abstimmung, Einkaufsliste mit Teilmengen,
 - **Erinnerungen** (lokal): vor Ende der Abstimmung und vor dem Einkaufstermin, Vorlaufzeit einstellbar.
 - **Ohne Nextcloud nutzen**: eigene Familie nur auf diesem iPhone (Name und Mahlzeiten einstellbar), ohne Konto und Server.
 - **Demo-Modus** mit Beispieldaten (auch für die App-Prüfung durch Apple).
-- **Liquid Glass** (iOS 26): Systemelemente automatisch, eigene Elemente über `Familientisch/Design/Glass.swift`; auf iOS 17–18 bleibt das bisherige Aussehen.
+- **Liquid Glass** (iOS 26): Systemelemente automatisch, eigene Elemente über `Familytable/Design/Glass.swift`; auf iOS 17–18 bleibt das bisherige Aussehen.
 
 ## Entwickeln
 
 ```sh
 brew install xcodegen
-xcodegen generate          # erzeugt Familientisch.xcodeproj (liegt nicht im Repo)
-open Familientisch.xcodeproj
+xcodegen generate          # erzeugt Familytable.xcodeproj (liegt nicht im Repo)
+open Familytable.xcodeproj
 ```
 
-iOS 17+, Swift 5, keine externen Abhängigkeiten. Tests: `xcodebuild test -scheme Familientisch -destination 'platform=iOS Simulator,name=iPhone 16'`.
+iOS 17+, Swift 5, keine externen Abhängigkeiten. Tests: `xcodebuild test -scheme Familytable -destination 'platform=iOS Simulator,name=iPhone 16'`.
 
 Aufbau:
 
 | Ordner | Inhalt |
 |---|---|
-| `Familientisch/API` | `FamilientischAPI` (Protokoll), `NextcloudAPIClient` + `NextcloudDTOs`, `LocalAPIClient` (ohne Server/Demo), Login Flow v2, Schlüsselbund |
-| `Familientisch/Models` | Datenmodelle (siehe `docs/API-CONTRACT.md`) |
-| `Familientisch/Services` | `PlanStore`, `ShoppingStore` mit Offline-Warteschlange, Erinnerungen |
-| `Familientisch/Features` | Oberflächen: Anmeldung, Wochenplan, Einkauf, Einstellungen |
-| `Familientisch/Design` | Liquid-Glass-Helfer |
-| `Familientisch/Util` | Mengen (Parsen, Formatieren), Kalenderwochen |
+| `Familytable/API` | `FamilytableAPI` (Protokoll), `NextcloudAPIClient` + `NextcloudDTOs`, `LocalAPIClient` (ohne Server/Demo), Login Flow v2, Schlüsselbund |
+| `Familytable/Models` | Datenmodelle (siehe `docs/API-CONTRACT.md`) |
+| `Familytable/Services` | `PlanStore`, `ShoppingStore` mit Offline-Warteschlange, Erinnerungen |
+| `Familytable/Features` | Oberflächen: Anmeldung, Wochenplan, Einkauf, Einstellungen |
+| `Familytable/Design` | Liquid-Glass-Helfer |
+| `Familytable/Util` | Mengen (Parsen, Formatieren), Kalenderwochen |
 
 Die Schnittstelle zum Server ist in [docs/API-CONTRACT.md](docs/API-CONTRACT.md) beschrieben.
 

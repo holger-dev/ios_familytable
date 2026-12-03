@@ -3,7 +3,7 @@ import Foundation
 /// Alles, was die App vom Server braucht. Die echte Umsetzung ist `NextcloudAPIClient`,
 /// ohne Server (lokal oder Demo) `LocalAPIClient`.
 /// Die Schnittstelle ist in nc_familytable/docs/API.md beschrieben (Kurzfassung: docs/API-CONTRACT.md).
-protocol FamilientischAPI: Sendable {
+protocol FamilytableAPI: Sendable {
     /// Gibt es eine Rezeptsuche (Cookbook)?
     var hasCookbook: Bool { get }
 
@@ -55,7 +55,7 @@ enum APIError: LocalizedError, Equatable {
         case .server(let status, let msg): return msg ?? "Serverfehler (\(status))."
         case .offline: return "Keine Verbindung zum Server."
         case .invalidResponse: return "Unerwartete Antwort vom Server."
-        case .appMissing: return "Die App „Familientisch“ ist auf diesem Nextcloud-Server nicht installiert oder zu alt."
+        case .appMissing: return "Die App „Familytable“ ist auf diesem Nextcloud-Server nicht installiert oder zu alt."
         }
     }
 

@@ -20,7 +20,7 @@ final class AppModel {
     }
 
     private(set) var phase: Phase = .loggedOut
-    private(set) var api: FamilientischAPI?
+    private(set) var api: FamilytableAPI?
     private(set) var credentials: Credentials?
     private(set) var mode: DataMode?
     var isDemo: Bool { mode == .demo }
@@ -46,7 +46,7 @@ final class AppModel {
             let available = path.status == .satisfied
             Task { @MainActor in self?.networkChanged(available) }
         }
-        monitor.start(queue: DispatchQueue(label: "Familientisch.Network"))
+        monitor.start(queue: DispatchQueue(label: "Familytable.Network"))
 
         let saved = UserDefaults.standard.string(forKey: Self.modeKey).flatMap(DataMode.init(rawValue:))
         if let credentials = Keychain.load(), saved == nil || saved == .nextcloud {
@@ -106,7 +106,7 @@ final class AppModel {
         phase = .loggedOut
     }
 
-    private func use(_ mode: DataMode, api: FamilientischAPI, credentials: Credentials? = nil) {
+    private func use(_ mode: DataMode, api: FamilytableAPI, credentials: Credentials? = nil) {
         if self.mode != nil && self.mode != mode {
             OfflineCache.removeAll()
             UserDefaults.standard.removeObject(forKey: Self.selectedFamilyKey)
@@ -192,7 +192,8 @@ final class AppModel {
 
     /// Plant die Erinnerungen für die gewählte Familie neu.
     func updateReminders() async {
-        guard let api, let family else { return }
+        // In der Demo nicht nach Mitteilungen fragen
+        guard let api, let family, !isDemo else { return }
         // Abgestimmt wird für die kommende Woche (Stichtag liegt in der Vorwoche)
         for week in [ISOWeek.current, ISOWeek.current.next] {
             if let p = try? await api.plan(familyId: family.id, week: week) {

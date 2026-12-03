@@ -48,7 +48,7 @@ struct LoginView: View {
                         }
                         .glassProminentButton()
                         .disabled(server.trimmingCharacters(in: .whitespaces).isEmpty || isStarting)
-                        Text("Auf dem Server muss die App „Familientisch“ installiert sein.")
+                        Text("Auf dem Server muss die App „Familytable“ installiert sein.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -103,7 +103,7 @@ struct LoginView: View {
                 .foregroundStyle(.white)
                 .frame(width: 88, height: 88)
                 .glassSurface(Circle(), tint: .accentColor)
-            Text("Familientisch")
+            Text("Familytable")
                 .font(.largeTitle.bold())
             Text("Wochenplan, Abstimmung und Einkaufsliste für die ganze Familie.")
                 .multilineTextAlignment(.center)

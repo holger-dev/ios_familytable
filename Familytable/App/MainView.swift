@@ -38,6 +38,24 @@ struct MainView: View {
     }
 }
 
+extension View {
+    /// Familienwechsel oben links, nur wenn es mehr als eine Familie gibt
+    /// (sonst bliebe ein leerer Platz in der Leiste).
+    func familySwitcher() -> some View { modifier(FamilySwitcherModifier()) }
+}
+
+private struct FamilySwitcherModifier: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        if model.families.count > 1 {
+            content.toolbar { FamilySwitcher() }
+        } else {
+            content
+        }
+    }
+}
+
 /// Familienwechsel oben in der Navigationsleiste (für Patchwork-Familien).
 struct FamilySwitcher: ToolbarContent {
     @Environment(AppModel.self) private var model
@@ -75,12 +93,12 @@ struct NoFamilyView: View {
             ContentUnavailableView {
                 Label("Noch keine Familie", systemImage: "person.3")
             } description: {
-                Text("Lege die Familie zuerst in der Nextcloud-App „Familientisch“ an. Alle Mitglieder der gewählten Nextcloud-Gruppe gehören dann dazu.")
+                Text("Lege die Familie zuerst in der Nextcloud-App „Familytable“ an. Alle Mitglieder der gewählten Nextcloud-Gruppe gehören dann dazu.")
             } actions: {
                 Button("Erneut laden") { Task { await model.refreshFamilies() } }
                     .buttonStyle(.borderedProminent)
                 if let server = model.credentials?.server {
-                    Link("Nextcloud öffnen", destination: server.appendingPathComponent("index.php/apps/familientisch/"))
+                    Link("Nextcloud öffnen", destination: server.appendingPathComponent("index.php/apps/familytable/"))
                 }
                 Button("Abmelden", role: .destructive) { Task { await model.logout() } }
             }

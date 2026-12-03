@@ -1,5 +1,5 @@
 import XCTest
-@testable import Familientisch
+@testable import Familytable
 
 /// Beispiele aus nc_familytable/docs/API.md
 final class NextcloudDTOTests: XCTestCase {

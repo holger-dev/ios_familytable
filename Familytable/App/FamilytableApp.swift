@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct FamilientischApp: App {
+struct FamilytableApp: App {
     @State private var model = AppModel()
 
     var body: some Scene {

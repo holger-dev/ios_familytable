@@ -82,7 +82,7 @@ struct ShoppingListView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Einkauf")
-            .toolbar { FamilySwitcher() }
+            .familySwitcher()
             .refreshable { await store.sync() }
             .sheet(item: $editing) { item in
                 ItemEditor(item: item) { draft in store.update(item, draft) }

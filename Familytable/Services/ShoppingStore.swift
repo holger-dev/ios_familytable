@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class ShoppingStore {
     let familyId: Int
-    private let api: FamilientischAPI
+    private let api: FamilytableAPI
     private var state: OfflineShoppingState
     private var syncTask: Task<Void, Never>?
 
@@ -15,7 +15,7 @@ final class ShoppingStore {
     private(set) var isOffline = false
     var errorMessage: String?
 
-    init(familyId: Int, api: FamilientischAPI) {
+    init(familyId: Int, api: FamilytableAPI) {
         self.familyId = familyId
         self.api = api
         self.state = OfflineCache.load(OfflineShoppingState.self, name: "shopping-\(familyId)") ?? OfflineShoppingState()

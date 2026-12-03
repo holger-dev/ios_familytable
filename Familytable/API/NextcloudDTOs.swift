@@ -68,7 +68,7 @@ enum NC {
                     PlanMeal(
                         key: String(meal.index), label: meal.name,
                         decision: meal.decision.map {
-                            Familientisch.Decision(proposalId: $0.proposalId, title: $0.title, recipeId: $0.recipeId,
+                            Familytable.Decision(proposalId: $0.proposalId, title: $0.title, recipeId: $0.recipeId,
                                      recipeUrl: $0.recipeUrl, decidedBy: $0.decidedByDisplayName ?? $0.decidedBy)
                         },
                         proposals: meal.proposals.map(\.model))
@@ -89,8 +89,8 @@ enum NC {
         let myVote: Bool?
         let canDelete: Bool?
 
-        var model: Familientisch.Proposal {
-            Familientisch.Proposal(
+        var model: Familytable.Proposal {
+            Familytable.Proposal(
                 id: id, title: title, recipeId: recipeId, recipeUrl: recipeUrl,
                 createdBy: createdBy ?? "", createdByName: createdByDisplayName,
                 votes: votes ?? 0, myVote: myVote ?? false,

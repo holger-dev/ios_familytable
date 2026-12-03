@@ -1,4 +1,4 @@
-# Zeichnet das App-Icon: python3 scripts/make-icon.py Familientisch/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+# Zeichnet das App-Icon: python3 scripts/make-icon.py Familytable/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
 from PIL import Image, ImageDraw
 import sys
 S=1024

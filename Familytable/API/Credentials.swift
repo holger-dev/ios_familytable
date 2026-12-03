@@ -15,7 +15,7 @@ struct Credentials: Codable, Hashable, Sendable {
 }
 
 enum Keychain {
-    private static let service = "dev.heidkamp.familientisch"
+    private static let service = "dev.heidkamp.familytable"
     private static let account = "nextcloud"
 
     static func save(_ credentials: Credentials) throws {

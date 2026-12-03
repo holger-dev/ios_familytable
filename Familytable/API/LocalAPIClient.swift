@@ -1,9 +1,9 @@
 import Foundation
 
-/// Familientisch ganz ohne Server.
+/// Familytable ganz ohne Server.
 /// - `.local`: eigene Familie nur auf diesem Gerät, wird dauerhaft gespeichert („Ohne Nextcloud nutzen“).
 /// - `.demo`: Beispieldaten im Speicher, für „Demo ansehen“, die Vorschau in Xcode und Tests.
-actor LocalAPIClient: FamilientischAPI {
+actor LocalAPIClient: FamilytableAPI {
     enum Mode: String, Codable, Sendable { case local, demo }
 
     /// Alles, was lokal gespeichert wird.
@@ -37,9 +37,9 @@ actor LocalAPIClient: FamilientischAPI {
 
     private static var storeURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let dir = base.appendingPathComponent("FamilientischLokal", isDirectory: true)
+        let dir = base.appendingPathComponent("FamilytableLokal", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("familientisch.json")
+        return dir.appendingPathComponent("familytable.json")
     }
 
     private static func load() -> Database? {
@@ -122,10 +122,9 @@ actor LocalAPIClient: FamilientischAPI {
             // Lokal gibt es keinen Stichtag: wer das Gerät hat, entscheidet.
             return WeekPlan(week: week.description, deadline: nil, locked: false, days: days)
         }
-        // Demo: Stichtag Freitag 18:00 der Vorwoche
-        let friday = cal.date(byAdding: .day, value: -3, to: monday)!
-        let deadline = cal.date(bySettingHour: 18, minute: 0, second: 0, of: friday)
-        let locked = !fam.isParent && (deadline.map { $0 < Date() } ?? false)
+        // Demo: Abstimmung läuft noch zwei Tage, damit man alles ausprobieren kann
+        let deadline = cal.date(byAdding: .day, value: 2, to: Date())
+        let locked = false
         return WeekPlan(week: week.description, deadline: deadline, locked: locked, days: days)
     }
 
@@ -282,6 +281,37 @@ actor LocalAPIClient: FamilientischAPI {
                          meals: [MealSlot(key: "0", label: "Abendessen")], timezone: "Europe/Berlin"),
         ]
         let today = DayFormat.isoDay.string(from: Date())
+        // Für jeden Tag der aktuellen Woche ein paar Vorschläge, einige schon festgelegt
+        let cal = ISOWeek.calendar
+        let monday = ISOWeek.current.monday(calendar: cal)
+        let ideas: [(lunch: [String], dinner: [String], decided: String?)] = [
+            (["Kartoffelsuppe", "Linsen-Dal"], ["Käsebrot und Rohkost"], "Kartoffelsuppe"),
+            (["Lasagne"], ["Rührei mit Brot", "Tomatensuppe"], "Lasagne"),
+            (["Fischstäbchen mit Kartoffelbrei", "Gemüsereis"], ["Wraps"], nil),
+            (["Milchreis"], ["Flammkuchen", "Salat mit Feta"], nil),
+            (["Chili sin Carne"], ["Pizza"], nil),
+            (["Pfannkuchen"], ["Grillgemüse", "Burger"], nil),
+            (["Sonntagsbraten", "Gemüselasagne"], ["Brotzeit"], nil),
+        ]
+        var id = 100
+        let people = ["Anna", "Ben", "Clara", "Ich"]
+        for (offset, idea) in ideas.enumerated() {
+            let date = DayFormat.isoDay.string(from: cal.date(byAdding: .day, value: offset, to: monday)!)
+            guard date != today else { continue }
+            for (meal, titles) in [("0", idea.lunch), ("1", idea.dinner)] {
+                db.proposals["1|\(date)|\(meal)"] = titles.enumerated().map { i, title in
+                    id += 1
+                    let voters = Array(people.shuffled().prefix(max(1, 3 - i)))
+                    return Proposal(id: id, title: title, recipeId: nil, recipeUrl: nil, createdBy: "ben",
+                                    createdByName: voters.first, votes: voters.count, myVote: voters.contains("Ich"),
+                                    voters: voters, canDelete: true)
+                }
+                if meal == "0", let decided = idea.decided,
+                   let p = db.proposals["1|\(date)|0"]?.first(where: { $0.title == decided }) {
+                    db.decisions["1|\(date)|0"] = Decision(proposalId: p.id, title: p.title, recipeId: nil, recipeUrl: nil, decidedBy: "Anna")
+                }
+            }
+        }
         db.proposals["1|\(today)|0"] = [
             Proposal(id: 1, title: "Spaghetti Bolognese", recipeId: "12", recipeUrl: nil, createdBy: "ben",
                      createdByName: "Ben", votes: 3, myVote: true, voters: ["Ben", "Clara", "Ich"], canDelete: true),

@@ -90,8 +90,8 @@ struct SettingsView: View {
                     } else if let c = model.credentials {
                         LabeledContent("Server", value: c.server.host ?? c.server.absoluteString)
                         LabeledContent("Benutzer", value: c.loginName)
-                        Link("Familientisch im Browser öffnen",
-                             destination: c.server.appendingPathComponent("index.php/apps/familientisch/"))
+                        Link("Familytable im Browser öffnen",
+                             destination: c.server.appendingPathComponent("index.php/apps/familytable/"))
                         Button("Abmelden", role: .destructive) { confirmLogout = true }
                     }
                 }

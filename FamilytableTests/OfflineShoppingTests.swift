@@ -1,5 +1,5 @@
 import XCTest
-@testable import Familientisch
+@testable import Familytable
 
 final class OfflineShoppingTests: XCTestCase {
     private func item(_ id: Int, _ name: String, done: Bool = false) -> ShoppingItem {

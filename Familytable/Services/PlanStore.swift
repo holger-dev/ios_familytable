@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class PlanStore {
     let familyId: Int
-    private let api: FamilientischAPI
+    private let api: FamilytableAPI
 
     var week: ISOWeek = .current
     private(set) var plan: WeekPlan?
@@ -15,7 +15,7 @@ final class PlanStore {
     private(set) var isOffline = false
     var errorMessage: String?
 
-    init(familyId: Int, api: FamilientischAPI) {
+    init(familyId: Int, api: FamilytableAPI) {
         self.familyId = familyId
         self.api = api
         self.plan = OfflineCache.load(WeekPlan.self, name: "plan-\(familyId)-\(ISOWeek.current)")

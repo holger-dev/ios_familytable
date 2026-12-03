@@ -1,5 +1,5 @@
 #!/bin/sh
-# Baut Familientisch für TestFlight.
+# Baut Familytable für TestFlight.
 #
 #   scripts/testflight.sh --nur-archiv   Release-Build für Geräte, OHNE Signatur (prüft nur, ob alles baut)
 #   scripts/testflight.sh                Archiv signieren und als .ipa nach build/testflight/export exportieren
@@ -23,7 +23,7 @@ esac
 
 TEAM="STPC9PGU2D"
 OUT="build/testflight"
-ARCHIVE="$OUT/Familientisch.xcarchive"
+ARCHIVE="$OUT/Familytable.xcarchive"
 BUILD_NUMBER="$(date +%Y%m%d%H%M)"
 mkdir -p "$OUT"
 
@@ -32,7 +32,7 @@ xcodegen generate
 
 echo "==> Archiv bauen (Build $BUILD_NUMBER, Modus: $MODE)"
 if [ "$MODE" = "unsigned" ]; then
-  xcodebuild -project Familientisch.xcodeproj -scheme Familientisch -configuration Release \
+  xcodebuild -project Familytable.xcodeproj -scheme Familytable -configuration Release \
     -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
     CURRENT_PROJECT_VERSION="$BUILD_NUMBER" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
     archive
@@ -40,7 +40,7 @@ if [ "$MODE" = "unsigned" ]; then
   exit 0
 fi
 
-xcodebuild -project Familientisch.xcodeproj -scheme Familientisch -configuration Release \
+xcodebuild -project Familytable.xcodeproj -scheme Familytable -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
   -allowProvisioningUpdates archive

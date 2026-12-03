@@ -27,6 +27,7 @@ struct PlanView: View {
                                 MealCard(store: store, family: family, day: day, meal: meal, canEdit: canEdit) {
                                     proposing = ProposalTarget(date: day.date, meal: meal.key, label: meal.label)
                                 }
+                                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                             }
                         } header: {
                             HStack {
@@ -47,7 +48,7 @@ struct PlanView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Wochenplan")
-            .toolbar { FamilySwitcher() }
+            .familySwitcher()
             .refreshable { await store.load() }
             .sheet(item: $proposing) { target in
                 ProposeSheet(store: store, target: target)

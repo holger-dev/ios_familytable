@@ -1,9 +1,9 @@
 # Schnittstelle zur Nextcloud-App
 
 Verbindlich ist [`nc_familytable/docs/API.md`](https://github.com/holger-dev/nc_familytable/blob/feat/app-0.2/docs/API.md)
-(API v1, Basis `{server}/index.php/apps/familientisch/api/v1`, Basic Auth mit App-Passwort, Header `OCS-APIREQUEST: true`).
+(API v1, Basis `{server}/index.php/apps/familytable/api/v1`, Basic Auth mit App-Passwort, Header `OCS-APIREQUEST: true`).
 
-Die App übersetzt die Antworten in `Familientisch/API/NextcloudDTOs.swift` in ihre eigenen Modelle.
+Die App übersetzt die Antworten in `Familytable/API/NextcloudDTOs.swift` in ihre eigenen Modelle.
 Abweichungen zwischen Server und App:
 
 | Server | App |
@@ -21,7 +21,7 @@ Abweichungen zwischen Server und App:
 ## Offline
 
 Die App speichert Einkaufsliste und eine Warteschlange von Änderungen lokal und überträgt sie in der
-ursprünglichen Reihenfolge, sobald der Server erreichbar ist (`Familientisch/Services/ShoppingOffline.swift`).
+ursprünglichen Reihenfolge, sobald der Server erreichbar ist (`Familytable/Services/ShoppingOffline.swift`).
 Neue Artikel tragen bis zur Antwort eine negative, vorläufige ID.
 
 Offener Wunsch an den Server: Bei `POST …/shopping/items` ein optionales Feld `clientId` (UUID) annehmen und bei

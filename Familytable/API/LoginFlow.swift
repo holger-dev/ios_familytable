@@ -21,7 +21,7 @@ struct LoginFlow: Sendable {
         let appPassword: String
     }
 
-    static let userAgent = "Familientisch (iOS)"
+    static let userAgent = "Familytable (iOS)"
 
     var session: URLSession = .shared
 

@@ -1,8 +1,8 @@
 import Foundation
 
-/// Spricht mit der Nextcloud-App „familientisch“ über /index.php/apps/familientisch/api/v1.
+/// Spricht mit der Nextcloud-App „familytable“ über /index.php/apps/familytable/api/v1.
 /// Anmeldung per Basic Auth mit App-Passwort, `OCS-APIREQUEST: true` umgeht die CSRF-Prüfung.
-final class NextcloudAPIClient: FamilientischAPI, @unchecked Sendable {
+final class NextcloudAPIClient: FamilytableAPI, @unchecked Sendable {
     let credentials: Credentials
     var hasCookbook: Bool { true }
     private let session: URLSession
@@ -11,7 +11,7 @@ final class NextcloudAPIClient: FamilientischAPI, @unchecked Sendable {
     init(credentials: Credentials, session: URLSession = .shared) {
         self.credentials = credentials
         self.session = session
-        self.base = credentials.server.appendingPathComponent("index.php/apps/familientisch/api/v1")
+        self.base = credentials.server.appendingPathComponent("index.php/apps/familytable/api/v1")
     }
 
     // MARK: Familie

@@ -1,6 +1,6 @@
 # Xcode-Projekt wird aus dieser Datei erzeugt: `xcodegen generate`
 # (Installation: `brew install xcodegen`). Die .xcodeproj-Datei liegt nicht im Repo.
-name: Familientisch
+name: Familytable
 options:
   bundleIdPrefix: dev.heidkamp
   deploymentTarget:
@@ -8,21 +8,21 @@ options:
   createIntermediateGroups: true
   developmentLanguage: de
 targets:
-  Familientisch:
+  Familytable:
     type: application
     platform: iOS
     sources:
-      - path: Familientisch
+      - path: Familytable
     settings:
       base:
-        PRODUCT_NAME: Familientisch
+        PRODUCT_NAME: Familytable
         PRODUCT_BUNDLE_IDENTIFIER: familytable.heidkamp.dev   # muss zur App in App Store Connect passen
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Familientisch
+        INFOPLIST_KEY_CFBundleDisplayName: Familytable
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO   # nur HTTPS des Systems
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.food-and-drink
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -34,27 +34,27 @@ targets:
         DEVELOPMENT_TEAM: STPC9PGU2D
         CODE_SIGN_STYLE: Automatic
         SWIFT_STRICT_CONCURRENCY: minimal
-  FamilientischTests:
+  FamilytableTests:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - path: FamilientischTests
+      - path: FamilytableTests
     dependencies:
-      - target: Familientisch
+      - target: Familytable
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
         DEVELOPMENT_TEAM: STPC9PGU2D
 schemes:
-  Familientisch:
+  Familytable:
     build:
       targets:
-        Familientisch: all
-        FamilientischTests: [test]
+        Familytable: all
+        FamilytableTests: [test]
     run:
       config: Debug
     test:
       config: Debug
       targets:
-        - FamilientischTests
+        - FamilytableTests

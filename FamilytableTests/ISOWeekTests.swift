@@ -1,5 +1,5 @@
 import XCTest
-@testable import Familientisch
+@testable import Familytable
 
 final class ISOWeekTests: XCTestCase {
     func testStringRoundTrip() {
