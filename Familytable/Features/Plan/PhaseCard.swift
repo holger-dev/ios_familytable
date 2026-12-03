@@ -140,28 +140,37 @@ private struct PhaseSteps: View {
     private var currentIndex: Int { steps.firstIndex { $0.0 == phase } ?? 0 }
 
     var body: some View {
-        HStack(spacing: 6) {
+        // Volle Wörter statt „Abstimm…“: erst mit Symbolen, sonst ohne, sonst verkleinert
+        ViewThatFits(in: .horizontal) {
+            row(showIcons: true)
+            row(showIcons: false)
+            row(showIcons: false).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func row(showIcons: Bool) -> some View {
+        HStack(spacing: 4) {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                 if index > 0 {
                     Rectangle()
                         .fill(index <= currentIndex ? Color.accentColor : Color.secondary.opacity(0.3))
-                        .frame(height: 2)
-                        .frame(maxWidth: 24)
+                        .frame(minWidth: 6, maxWidth: 24, maxHeight: 2)
                 }
                 let isCurrent = index == currentIndex
                 let isDone = index < currentIndex
                 HStack(spacing: 4) {
-                    Image(systemName: isDone ? "checkmark" : step.2)
-                    Text(step.1).lineLimit(1).minimumScaleFactor(0.8)
+                    if showIcons || isDone { Image(systemName: isDone ? "checkmark" : step.2) }
+                    Text(step.1).lineLimit(1)
                 }
                 .font(.caption.weight(isCurrent ? .bold : .medium))
-                .padding(.horizontal, 10)
+                .fixedSize()
+                .padding(.horizontal, 8)
                 .padding(.vertical, 6)
                 .foregroundStyle(isCurrent ? Color.white : (isDone ? Color.accentColor : Color.secondary))
                 .background(isCurrent ? Color.accentColor : Color.secondary.opacity(0.12), in: Capsule())
                 .accessibilityLabel("Schritt \(index + 1): \(step.1)\(isCurrent ? ", jetzt" : isDone ? ", erledigt" : "")")
             }
         }
-        .frame(maxWidth: .infinity)
     }
 }
