@@ -158,7 +158,12 @@ private struct KioskWeek: View {
         .padding(18)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .sheet(item: $selected) { target in
-            MealSheet(store: store, family: family, target: target, canEdit: canEdit)
+            // Eltern-Konto am iPad: alle stimmen über ihren Namen ab
+            if family.isParent && family.members.count > 1 {
+                KioskMealSheet(store: store, family: family, target: target)
+            } else {
+                MealSheet(store: store, family: family, target: target, canEdit: canEdit)
+            }
         }
     }
 
@@ -297,5 +302,96 @@ private struct KioskShopping: View {
             if $0.category.order != $1.category.order { return $0.category.order < $1.category.order }
             return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
+    }
+}
+
+/// Abstimmen am Kühlschrank: Jede Person tippt auf ihren Namen beim Gericht, das sie möchte.
+/// Das angemeldete Elternkonto gibt die Stimme im Namen des Mitglieds ab.
+struct KioskMealSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let store: PlanStore
+    let family: FamilyDetail
+    let target: ProposalTarget
+    @State private var proposing: ProposalTarget?
+
+    private var meal: PlanMeal? {
+        store.plan?.days.first { $0.date == target.date }?.meals.first { $0.key == target.meal }
+    }
+    private let columns = [GridItem(.adaptive(minimum: 120), spacing: 8)]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let meal {
+                        if let d = meal.decision {
+                            Label("Festgelegt: \(d.title)", systemImage: "checkmark.seal.fill")
+                                .font(.title2.bold()).foregroundStyle(.green)
+                        }
+                        if meal.proposals.isEmpty {
+                            Text("Noch keine Vorschläge.").font(.title3).foregroundStyle(.secondary)
+                        } else if meal.decision == nil {
+                            Text("Tippe auf deinen Namen beim Gericht, das du möchtest.")
+                                .font(.title3).foregroundStyle(.secondary)
+                        }
+                        ForEach(meal.rankedProposals) { p in proposalCard(p, meal: meal) }
+                    }
+                }
+                .padding(24)
+            }
+            .navigationTitle("\(DayFormat.weekday(for: target.date)) · \(target.label)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+                if meal?.decision == nil {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Vorschlagen", systemImage: "plus") { proposing = target }
+                    }
+                }
+            }
+            .sheet(item: $proposing) { t in ProposeSheet(store: store, target: t) }
+        }
+    }
+
+    private func proposalCard(_ p: Proposal, meal: PlanMeal) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                if p.id == meal.leaderId { Image(systemName: "crown.fill").foregroundStyle(.yellow) }
+                Text(p.title).font(.title2.weight(.semibold))
+                Spacer()
+                Label("\(p.votes)", systemImage: "hand.thumbsup.fill").font(.title3).foregroundStyle(.secondary)
+                if family.isParent && meal.decision == nil {
+                    Button("Festlegen") {
+                        Task { await store.decide(p, date: target.date, meal: target.meal) }
+                    }
+                    .glassButton()
+                }
+            }
+            if meal.decision == nil {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+                    ForEach(family.members) { member in
+                        let voted = p.voterIds?.contains(member.userId) ?? false
+                        Button {
+                            Task { await store.toggleVote(p, for: member) }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: voted ? "hand.thumbsup.fill" : "hand.thumbsup")
+                                Text(member.nickname?.isEmpty == false ? member.nickname! : member.displayName)
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                            }
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .foregroundStyle(voted ? Color.white : Color.primary)
+                            .background(voted ? Color.accentColor : Color.secondary.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(member.displayName): \(voted ? "Stimme zurücknehmen" : "dafür stimmen")")
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }

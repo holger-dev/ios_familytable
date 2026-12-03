@@ -203,6 +203,26 @@ final class LocalModeTests: XCTestCase {
         XCTAssertTrue(list.items.contains { $0.name == "Brot" })   // erledigt, bleibt
     }
 
+    func testVoteAsMember() async throws {
+        let api = LocalAPIClient(mode: .demo)
+        let today = DayFormat.isoDay.string(from: Date())
+        func gemuesecurry() async throws -> Proposal {
+            let plan = try await api.plan(familyId: 1, week: .current)
+            let meal = try XCTUnwrap(plan.days.first { $0.date == today }?.meals.first { $0.key == "0" })
+            return try XCTUnwrap(meal.proposals.first { $0.title == "Gemüsecurry" })
+        }
+        let before = try await gemuesecurry()
+        XCTAssertEqual(before.voterIds, ["anna"])
+        try await api.vote(familyId: 1, proposalId: 2, as: "ben")
+        let after = try await gemuesecurry()
+        XCTAssertEqual(after.votes, 2)
+        XCTAssertEqual(after.voterIds, ["anna", "ben"])
+        XCTAssertFalse(after.myVote)
+        try await api.unvote(familyId: 1, proposalId: 2, as: "anna")
+        let last = try await gemuesecurry()
+        XCTAssertEqual(last.voterIds, ["ben"])
+    }
+
     func testLocalModeHasNoPhaseWithoutProposals() {
         let plan = WeekPlan(week: ISOWeek.current.description, deadline: nil, locked: false, days: [])
         XCTAssertEqual(plan.effectivePhase, .voting)

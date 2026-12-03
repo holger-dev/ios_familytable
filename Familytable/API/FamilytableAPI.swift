@@ -17,6 +17,9 @@ protocol FamilytableAPI: Sendable {
     func deleteProposal(familyId: Int, proposalId: Int) async throws
     func vote(familyId: Int, proposalId: Int) async throws
     func unvote(familyId: Int, proposalId: Int) async throws
+    /// Im Namen eines Mitglieds abstimmen (nur Eltern), z. B. am iPad am Kühlschrank.
+    func vote(familyId: Int, proposalId: Int, as uid: String) async throws
+    func unvote(familyId: Int, proposalId: Int, as uid: String) async throws
     func decide(familyId: Int, date: String, meal: String, proposalId: Int) async throws
     func undecide(familyId: Int, date: String, meal: String) async throws
     func searchRecipes(familyId: Int, query: String) async throws -> [Recipe]

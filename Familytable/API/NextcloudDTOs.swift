@@ -106,7 +106,8 @@ enum NC {
                 id: id, title: title, recipeId: recipeId, recipeUrl: recipeUrl,
                 createdBy: createdBy ?? "", createdByName: createdByDisplayName,
                 votes: votes ?? 0, myVote: myVote ?? false,
-                voters: voters?.compactMap { $0.displayName ?? $0.uid }, canDelete: canDelete ?? false)
+                voters: voters?.compactMap { $0.displayName ?? $0.uid }, canDelete: canDelete ?? false,
+                voterIds: voters?.compactMap(\.uid))
         }
     }
 

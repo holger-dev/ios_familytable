@@ -187,6 +187,8 @@ struct Proposal: Codable, Identifiable, Hashable, Sendable {
     var myVote: Bool
     var voters: [String]?
     var canDelete: Bool
+    /// Konto-IDs der Abstimmenden (für das Abstimmen im Namen eines Mitglieds)
+    var voterIds: [String]? = nil
 }
 
 struct Decision: Codable, Hashable, Sendable {

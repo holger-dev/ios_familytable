@@ -129,9 +129,15 @@ actor LocalAPIClient: FamilytableAPI {
                 if let d = decision, !ingredients(for: d.title).isEmpty, date >= DayFormat.isoDay.string(from: Date()) {
                     decision?.onShoppingList = db.synced?[key(familyId, date, slot.key)] == d.proposalId
                 }
+                let byName = Dictionary(fam.members.map { ($0.displayName, $0.userId) }, uniquingKeysWith: { a, _ in a })
+                let proposals = (db.proposals[key(familyId, date, slot.key)] ?? []).map { p -> Proposal in
+                    var p = p
+                    p.voterIds = p.voters?.compactMap { byName[$0] }
+                    return p
+                }
                 return PlanMeal(key: slot.key, label: slot.label,
                          decision: decision,
-                         proposals: db.proposals[key(familyId, date, slot.key)] ?? [])
+                         proposals: proposals)
             }
             return PlanDay(date: date, meals: meals)
         }
@@ -287,6 +293,33 @@ actor LocalAPIClient: FamilytableAPI {
     func unvote(familyId: Int, proposalId: Int) async throws {
         mutateProposal(proposalId) {
             if $0.myVote { $0.myVote = false; $0.votes -= 1; $0.voters?.removeAll { $0 == "Ich" } }
+        }
+    }
+
+    private func memberName(_ familyId: Int, _ uid: String) throws -> String {
+        guard let m = db.families.first(where: { $0.id == familyId })?.members.first(where: { $0.userId == uid }) else {
+            throw APIError.notFound
+        }
+        return m.displayName
+    }
+
+    func vote(familyId: Int, proposalId: Int, as uid: String) async throws {
+        let name = try memberName(familyId, uid)
+        mutateProposal(proposalId) {
+            guard !($0.voters ?? []).contains(name) else { return }
+            $0.voters = ($0.voters ?? []) + [name]
+            $0.votes += 1
+            if uid == me { $0.myVote = true }
+        }
+    }
+
+    func unvote(familyId: Int, proposalId: Int, as uid: String) async throws {
+        let name = try memberName(familyId, uid)
+        mutateProposal(proposalId) {
+            guard ($0.voters ?? []).contains(name) else { return }
+            $0.voters?.removeAll { $0 == name }
+            $0.votes -= 1
+            if uid == me { $0.myVote = false }
         }
     }
 

@@ -25,6 +25,7 @@ Abweichungen zwischen Server und App:
 | `decision.onShoppingList` | Wagen-Symbol in der Wochenübersicht (orange = Zutaten fehlen noch) |
 | `accept` mit `merged: true` | vorhandener Artikel wird ersetzt statt doppelt angezeigt |
 | Kühlschrank: kein Web-Link mehr, sondern Anzeigemodus in der App mit normaler Anmeldung | `Features/Kiosk` |
+| `POST/DELETE …/vote {uid}` (Eltern, im Namen eines Mitglieds) | Anzeigemodus: Mitglieder tippen ihren Namen (Spitzname) beim Gericht |
 | Doppelte Artikel führt der Server zusammen (seit 0.5.0) | App führt nur ohne Server (lokal/Demo) selbst zusammen (`ShoppingMerge`) |
 | `GET …/users?q=`, `POST/DELETE …/members`, `PUT …/parents`, `POST …/members/import-group` | Einstellungen → Mitglieder (Eltern), „Familie verlassen“ |
 | `POST /families {name}` | „Familie anlegen“, wenn man noch in keiner Familie ist |

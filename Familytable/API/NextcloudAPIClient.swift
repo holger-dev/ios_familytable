@@ -99,6 +99,16 @@ final class NextcloudAPIClient: FamilytableAPI, @unchecked Sendable {
         try await sendEmpty("DELETE", "families/\(familyId)/proposals/\(proposalId)/vote")
     }
 
+    private struct VoteAs: Encodable { let uid: String }
+
+    func vote(familyId: Int, proposalId: Int, as uid: String) async throws {
+        try await sendEmpty("POST", "families/\(familyId)/proposals/\(proposalId)/vote", body: VoteAs(uid: uid))
+    }
+
+    func unvote(familyId: Int, proposalId: Int, as uid: String) async throws {
+        try await sendEmpty("DELETE", "families/\(familyId)/proposals/\(proposalId)/vote", body: VoteAs(uid: uid))
+    }
+
     func decide(familyId: Int, date: String, meal: String, proposalId: Int) async throws {
         struct Body: Encodable { let proposalId: Int }
         try await sendEmpty("POST", "families/\(familyId)/decisions", body: Body(proposalId: proposalId))
