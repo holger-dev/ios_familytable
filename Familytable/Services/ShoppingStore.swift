@@ -15,9 +15,13 @@ final class ShoppingStore {
     private(set) var isOffline = false
     var errorMessage: String?
 
+    /// Was die Familie häufig einträgt (nur auf diesem Gerät).
+    private(set) var usage: ItemUsage
+
     init(familyId: Int, api: FamilytableAPI) {
         self.familyId = familyId
         self.api = api
+        self.usage = OfflineCache.load(ItemUsage.self, name: "usage-\(familyId)") ?? ItemUsage()
         self.state = OfflineCache.load(OfflineShoppingState.self, name: "shopping-\(familyId)") ?? OfflineShoppingState()
     }
 
@@ -37,9 +41,48 @@ final class ShoppingStore {
     func add(name: String, quantity: Double?, unit: String?, note: String?) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        // Steht der Artikel schon offen auf der Liste? Dann nicht doppelt eintragen.
+        if let existing = openItems.first(where: { ItemCatalog.normalize($0.name) == ItemCatalog.normalize(trimmed) }) {
+            if let quantity, quantity != existing.quantity || unit != existing.unit {
+                update(existing, ShoppingItemDraft(quantity: quantity, unit: unit ?? ""))
+            }
+            remember(trimmed, quantity, unit)
+            return
+        }
         let draft = ShoppingItemDraft(name: trimmed, quantity: quantity, unit: unit, haveQuantity: nil,
                                       note: note, done: nil, clientId: UUID().uuidString)
         perform(.create(tempId: state.makeTempId(), draft: draft))
+        remember(trimmed, quantity, unit)
+    }
+
+    /// Schnell eintragen aus einem Vorschlag beim Tippen.
+    func add(_ pick: QuickPick) {
+        // Ein erledigter Artikel gleichen Namens wird wieder geöffnet statt neu angelegt
+        if let done = doneItems.first(where: { ItemCatalog.normalize($0.name) == pick.id }) {
+            var draft = ShoppingItemDraft(done: false)
+            if let q = pick.quantity { draft.quantity = q; draft.unit = pick.unit ?? "" }
+            draft.haveQuantity = 0
+            update(done, draft)
+            remember(pick.name, pick.quantity, pick.unit)
+            return
+        }
+        add(name: pick.name, quantity: pick.quantity, unit: pick.unit, note: nil)
+    }
+
+    /// Vorschläge für das Eingabefeld (ohne Artikel, die schon offen auf der Liste stehen).
+    func picks(for query: String) -> [QuickPick] {
+        let onList = Set(openItems.map { ItemCatalog.normalize($0.name) })
+        return QuickPicker.picks(for: query, usage: usage, excluding: onList)
+    }
+
+    func forget(_ pick: QuickPick) {
+        usage.forget(name: pick.name)
+        OfflineCache.save(usage, name: "usage-\(familyId)")
+    }
+
+    private func remember(_ name: String, _ quantity: Double?, _ unit: String?) {
+        usage.record(name: name, quantity: quantity, unit: unit)
+        OfflineCache.save(usage, name: "usage-\(familyId)")
     }
 
     /// Text wie „1 l Milch“ oder „500 g Mehl“ zerlegen und eintragen.
@@ -76,6 +119,7 @@ final class ShoppingStore {
     }
 
     func accept(_ suggestion: IngredientSuggestion, have: Double? = nil) {
+        remember(suggestion.name, nil, nil)
         perform(.acceptSuggestion(suggestionId: suggestion.id, tempId: state.makeTempId(), haveQuantity: have))
     }
 

@@ -1,89 +1,61 @@
 import SwiftUI
 
+/// Einkaufsliste als Kacheln mit Symbolen.
+/// Oben ein Eingabefeld: Beim Tippen erscheinen passende Artikel (Gelerntes zuerst), ein Tipp trägt ein.
+/// Auf eine Kachel der Liste tippen = gekauft. Lange drücken = bearbeiten, teilweise da, löschen.
 struct ShoppingListView: View {
     @Bindable var store: ShoppingStore
     let family: FamilyDetail
 
-    @AppStorage("showDoneItems") private var showDone = false
-    @State private var newItem = ""
+    @AppStorage("showDoneItems") private var showDone = true
+    @State private var query = ""
     @State private var editing: ShoppingItem?
     @State private var partial: PartialTarget?
     @State private var editingDeadline = false
+    @State private var lastAdded: String?
     @FocusState private var addFocused: Bool
 
     private var canAdd: Bool { family.isParent || !store.list.locked }
+    private var isPicking: Bool { addFocused || !query.isEmpty }
+    private let columns = [GridItem(.adaptive(minimum: 96, maximum: 140), spacing: 10)]
 
     var body: some View {
         NavigationStack {
-            List {
-                if store.isOffline {
-                    OfflineBanner(pending: store.pendingCount)
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if store.isOffline {
+                        OfflineBanner(pending: store.pendingCount)
+                    }
+                    deadlineRow
+                    if canAdd { addField }
 
-                deadlineSection
+                    if isPicking && canAdd {
+                        picksGrid
+                    } else {
+                        if !store.suggestions.isEmpty { suggestionsSection }
+                        openGrid
+                        if !store.doneItems.isEmpty { doneSection }
+                    }
 
-                if canAdd {
-                    Section {
-                        HStack {
-                            Image(systemName: "plus.circle.fill").foregroundStyle(.tint)
-                            TextField("Artikel, z. B. 1 l Milch", text: $newItem)
-                                .focused($addFocused)
-                                .submitLabel(.done)
-                                .onSubmit(addItem)
-                        }
+                    if let last = store.lastSync, !isPicking {
+                        Text("Zuletzt abgeglichen: \(last.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                            .frame(maxWidth: .infinity)
                     }
                 }
-
-                if !store.suggestions.isEmpty {
-                    suggestionsSection
-                }
-
-                Section {
-                    if store.openItems.isEmpty {
-                        Text("Alles erledigt 🎉").foregroundStyle(.secondary)
-                    }
-                    ForEach(store.openItems) { item in
-                        itemRow(item)
-                    }
-                } header: {
-                    Text("Einkaufsliste")
-                }
-
-                if !store.doneItems.isEmpty {
-                    Section {
-                        if showDone {
-                            ForEach(store.doneItems) { item in
-                                itemRow(item)
-                            }
-                            Button("Erledigte entfernen", role: .destructive) { store.clearDone() }
-                        }
-                    } header: {
-                        Button {
-                            withAnimation { showDone.toggle() }
-                        } label: {
-                            HStack {
-                                Text("Erledigt (\(store.doneItems.count))")
-                                Spacer()
-                                Image(systemName: showDone ? "chevron.down" : "chevron.right")
-                            }
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                }
-
-                if let last = store.lastSync {
-                    Text("Zuletzt abgeglichen: \(last.formatted(date: .omitted, time: .shortened))")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .listRowBackground(Color.clear)
-                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
+                .animation(.snappy, value: store.openItems.map(\.id))
+                .animation(.snappy, value: isPicking)
             }
-            .listStyle(.insetGrouped)
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("Einkauf")
             .familySwitcher()
             .refreshable { await store.sync() }
+            .sensoryFeedback(.success, trigger: store.doneItems.count)
+            .sensoryFeedback(.impact(weight: .light), trigger: lastAdded)
             .sheet(item: $editing) { item in
                 ItemEditor(item: item) { draft in store.update(item, draft) }
             }
@@ -111,160 +83,272 @@ struct ShoppingListView: View {
         }
     }
 
-    private func addItem() {
-        store.addParsing(newItem)
-        newItem = ""
+    // MARK: Eingabe
+
+    private var addField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Was brauchen wir? z. B. 1 l Milch", text: $query)
+                .focused($addFocused)
+                .submitLabel(.done)
+                .autocorrectionDisabled()
+                .onSubmit(addTyped)
+            if isPicking {
+                Button {
+                    query = ""
+                    addFocused = false
+                } label: {
+                    Text("Fertig").font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .glassSurface(Capsule(), interactive: true)
+    }
+
+    private func addTyped() {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { addFocused = false; return }
+        // Passt die Eingabe genau zu einem Vorschlag, den nehmen (mit Symbol und gelernter Menge)
+        let picks = store.picks(for: text)
+        let (_, rest) = Quantity.parseLeading(text)
+        if let exact = picks.first(where: { $0.id == ItemCatalog.normalize(rest.isEmpty ? text : rest) }) {
+            store.add(exact)
+        } else {
+            store.addParsing(text)
+        }
+        lastAdded = text + UUID().uuidString
+        query = ""
         addFocused = true
     }
 
-    // MARK: Abschnitte
-
-    @ViewBuilder private var deadlineSection: some View {
-        let deadline = store.list.deadline
-        if deadline != nil || family.isParent {
-            Section {
-                HStack {
-                    Label {
-                        if let deadline {
-                            if deadline < Date() {
-                                Text("Einkaufstermin war \(DayFormat.deadline(deadline))")
-                            } else {
-                                Text("Eintragen bis \(DayFormat.deadline(deadline))")
-                            }
-                        } else {
-                            Text("Kein Einkaufstermin")
-                        }
-                    } icon: {
-                        Image(systemName: store.list.locked ? "lock.fill" : "calendar.badge.clock")
+    private var picksGrid: some View {
+        let picks = store.picks(for: query)
+        let (q, rest) = Quantity.parseLeading(query)
+        let typed = (q == nil ? query : rest).trimmingCharacters(in: .whitespaces)
+        let hasExact = picks.contains { $0.id == ItemCatalog.normalize(typed) }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(query.isEmpty ? (store.usage.entries.isEmpty ? "Oft gebraucht" : "Häufig bei euch") : "Vorschläge")
+                .font(.headline)
+            LazyVGrid(columns: columns, spacing: 10) {
+                if !typed.isEmpty && !hasExact {
+                    Button(action: addTyped) {
+                        ItemTile(name: typed, emoji: nil, category: ItemCatalog.match(typed)?.category ?? .other,
+                                 detail: q.map(\.formatted) ?? "neu", style: .newItem)
                     }
-                    .font(.subheadline)
-                    Spacer()
-                    if family.isParent {
-                        Button(deadline == nil ? "Festlegen" : "Ändern") { editingDeadline = true }
-                            .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
+                }
+                ForEach(picks) { pick in
+                    Button {
+                        store.add(pick)
+                        lastAdded = pick.id + UUID().uuidString
+                        query = ""
+                    } label: {
+                        ItemTile(name: pick.name, emoji: pick.emoji, category: pick.category,
+                                 detail: pick.amountText, style: .pick, isFrequent: pick.isFrequent)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        if pick.isFrequent || store.usage.entries[pick.id] != nil {
+                            Button("Nicht mehr vorschlagen", systemImage: "eye.slash") { store.forget(pick) }
+                        }
                     }
                 }
-                if store.list.locked && !family.isParent {
-                    Text("Die Frist ist vorbei. Jetzt können nur noch Eltern etwas eintragen.")
-                        .font(.footnote).foregroundStyle(.secondary)
+            }
+            if !store.openItems.isEmpty && query.isEmpty {
+                Text("Schon auf der Liste: " + store.openItems.map(\.name).joined(separator: ", "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+            }
+        }
+    }
+
+    // MARK: Liste
+
+    private var sortedOpen: [ShoppingItem] {
+        store.openItems.sorted {
+            if $0.category.order != $1.category.order { return $0.category.order < $1.category.order }
+            return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+    }
+
+    @ViewBuilder private var openGrid: some View {
+        if store.openItems.isEmpty {
+            VStack(spacing: 8) {
+                Image(systemName: "cart").font(.largeTitle).foregroundStyle(.secondary)
+                Text(store.doneItems.isEmpty ? "Die Liste ist leer." : "Alles eingekauft 🎉")
+                    .font(.headline)
+                if canAdd {
+                    Text("Tippe oben, was ihr braucht.").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 28)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Einkaufsliste").font(.headline)
+                    Text("\(store.openItems.count)").font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    Text("Antippen = gekauft").font(.caption).foregroundStyle(.secondary)
+                }
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(sortedOpen) { item in
+                        let detail = item.tileDetail
+                        Button {
+                            store.toggle(item)
+                        } label: {
+                            ItemTile(name: item.name, emoji: item.catalogItem?.emoji, category: item.category,
+                                     detail: detail?.text, detailHighlighted: detail?.highlighted ?? false,
+                                     style: .open, isPending: item.id < 0)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu { itemMenu(item) }
+                        .transition(.scale.combined(with: .opacity))
+                    }
                 }
             }
         }
     }
 
-    private var suggestionsSection: some View {
-        Section {
-            ForEach(store.suggestions) { s in
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(s.name).font(.body.weight(.medium))
-                        if let q = s.quantity {
-                            Text(Quantity(value: q, unit: s.unit).formatted).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                    }
-                    if let recipe = s.recipeTitle {
-                        Text("für \(recipe)").font(.caption).foregroundStyle(.secondary)
-                    }
-                    GlassGroup {
-                        HStack(spacing: 8) {
-                            Button("Brauchen wir") { store.accept(s) }
-                                .glassProminentButton()
-                            if s.quantity != nil {
-                                Button("Teilweise") { partial = PartialTarget(source: .suggestion(s)) }
-                                    .glassButton()
-                            }
-                            Button("Haben wir") { store.dismiss(s) }
-                                .glassButton()
-                        }
-                    }
-                    .controlSize(.small)
-                    .disabled(!canAdd)
-                }
-                .padding(.vertical, 2)
+    @ViewBuilder private func itemMenu(_ item: ShoppingItem) -> some View {
+        Button("Bearbeiten", systemImage: "pencil") { editing = item }
+        if item.quantity != nil && !item.done {
+            Button("Teilweise da …", systemImage: "circle.lefthalf.filled") {
+                partial = PartialTarget(source: .item(item))
             }
-        } header: {
+        }
+        Button(item.done ? "Wieder auf die Liste" : "Gekauft", systemImage: item.done ? "arrow.uturn.backward" : "checkmark") {
+            store.toggle(item)
+        }
+        Button("Löschen", systemImage: "trash", role: .destructive) { store.delete(item) }
+    }
+
+    private var doneSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Aus dem Wochenplan – haben wir das schon?")
+                Button {
+                    withAnimation { showDone.toggle() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("Zuletzt gekauft").font(.headline)
+                        Text("\(store.doneItems.count)").font(.subheadline).foregroundStyle(.secondary)
+                        Image(systemName: showDone ? "chevron.down" : "chevron.right").font(.caption)
+                    }
+                }
+                .buttonStyle(.plain)
                 Spacer()
-                if canAdd {
-                    Button("Alle übernehmen") { store.acceptAll() }
-                        .font(.caption)
+                if showDone {
+                    Button("Entfernen", role: .destructive) { store.clearDone() }
+                        .font(.subheadline)
                         .buttonStyle(.borderless)
                 }
             }
-        }
-    }
-
-    private func itemRow(_ item: ShoppingItem) -> some View {
-        HStack(spacing: 12) {
-            Button {
-                withAnimation { store.toggle(item) }
-            } label: {
-                Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(item.done ? Color.green : Color.secondary)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(item.done ? "Nicht erledigt" : "Erledigt")
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name)
-                    .strikethrough(item.done)
-                    .foregroundStyle(item.done ? Color.secondary : Color.primary)
-                AmountLine(item: item)
-                if let note = item.note, !note.isEmpty {
-                    Text(note).font(.caption).foregroundStyle(.secondary)
+            if showDone {
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(store.doneItems) { item in
+                        Button {
+                            store.toggle(item)
+                        } label: {
+                            ItemTile(name: item.name, emoji: item.catalogItem?.emoji, category: item.category,
+                                     detail: item.amount?.formatted, style: .done, isPending: item.id < 0)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu { itemMenu(item) }
+                    }
                 }
-            }
-            Spacer()
-            if item.id < 0 {
-                Image(systemName: "icloud.and.arrow.up")
+                Text("Antippen legt den Artikel wieder auf die Liste.")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .accessibilityLabel("Noch nicht übertragen")
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { editing = item }
-        .swipeActions(edge: .trailing) {
-            Button(role: .destructive) { store.delete(item) } label: { Label("Löschen", systemImage: "trash") }
-            if item.quantity != nil && !item.done {
-                Button { partial = PartialTarget(source: .item(item)) } label: {
-                    Label("Teilweise da", systemImage: "circle.lefthalf.filled")
-                }
-                .tint(.orange)
-            }
-        }
-        .swipeActions(edge: .leading) {
-            Button { store.toggle(item) } label: {
-                Label(item.done ? "Offen" : "Erledigt", systemImage: item.done ? "arrow.uturn.backward" : "checkmark")
-            }
-            .tint(.green)
-        }
-    }
-}
-
-/// „noch 0,5 l · 0,5 von 1 l da“
-struct AmountLine: View {
-    let item: ShoppingItem
-
-    var body: some View {
-        if let q = item.quantity {
-            if let missing = item.missingQuantity, item.isPartiallyAvailable {
-                HStack(spacing: 6) {
-                    Text("noch \(Quantity(value: missing, unit: item.unit).formatted)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.orange)
-                    Text("· \(Quantity.format(item.haveQuantity ?? 0)) von \(Quantity(value: q, unit: item.unit).formatted) da")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            } else {
-                Text(Quantity(value: q, unit: item.unit).formatted)
-                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    // MARK: Einkaufstermin
+
+    @ViewBuilder private var deadlineRow: some View {
+        let deadline = store.list.deadline
+        if deadline != nil || family.isParent {
+            HStack {
+                Label {
+                    if let deadline {
+                        Text(deadline < Date() ? "Einkaufstermin war \(DayFormat.deadline(deadline))"
+                                               : "Eintragen bis \(DayFormat.deadline(deadline))")
+                    } else {
+                        Text("Kein Einkaufstermin")
+                    }
+                } icon: {
+                    Image(systemName: store.list.locked ? "lock.fill" : "calendar.badge.clock")
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                Spacer()
+                if family.isParent {
+                    Button(deadline == nil ? "Festlegen" : "Ändern") { editingDeadline = true }
+                        .font(.subheadline)
+                        .buttonStyle(.borderless)
+                }
+            }
+            if store.list.locked && !family.isParent {
+                Text("Die Frist ist vorbei. Jetzt können nur noch Eltern etwas eintragen.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: Zutaten aus dem Wochenplan
+
+    private var suggestionsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Haben wir das schon?").font(.headline)
+                Spacer()
+                if canAdd {
+                    Button("Alle übernehmen") { store.acceptAll() }
+                        .font(.subheadline)
+                        .buttonStyle(.borderless)
+                }
+            }
+            Text("Zutaten aus dem Wochenplan").font(.caption).foregroundStyle(.secondary)
+            ForEach(store.suggestions) { s in
+                let c = ItemCatalog.match(s.name)
+                HStack(alignment: .center, spacing: 12) {
+                    Text(c?.emoji ?? "🛒").font(.title2)
+                        .frame(width: 40, height: 40)
+                        .background((c?.category ?? .other).color.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(s.name).font(.body.weight(.medium))
+                            if let q = s.quantity {
+                                Text(Quantity(value: q, unit: s.unit).formatted).foregroundStyle(.secondary)
+                            }
+                        }
+                        if let recipe = s.recipeTitle {
+                            Text(recipe).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        GlassGroup {
+                            HStack(spacing: 6) {
+                                Button("Brauchen wir") { store.accept(s) }
+                                    .glassProminentButton()
+                                if s.quantity != nil {
+                                    Button("Teilweise") { partial = PartialTarget(source: .suggestion(s)) }
+                                        .glassButton()
+                                }
+                                Button("Haben wir") { store.dismiss(s) }
+                                    .glassButton()
+                            }
+                            .controlSize(.small)
+                            .disabled(!canAdd)
+                        }
+                        .padding(.top, 4)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
