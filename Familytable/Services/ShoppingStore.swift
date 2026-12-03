@@ -183,10 +183,10 @@ final class ShoppingStore {
         return text + "."
     }
 
-    /// Doppelte Artikel (z. B. dreimal Milch) zu einem zusammenführen.
-    /// Läuft nach jedem Abruf, wenn nichts mehr aussteht; auf jedem Gerät gleich (der älteste Artikel bleibt).
+    /// Doppelte Artikel (z. B. dreimal Milch) zu einem zusammenführen, nach denselben Regeln wie der Server.
     private func consolidateDuplicates() {
-        guard state.pending.isEmpty, !state.server.locked else { return }
+        // Mit Nextcloud führt der Server selbst zusammen (seit 0.5.0); hier nur ohne Server
+        guard api is LocalAPIClient, state.pending.isEmpty, !state.server.locked else { return }
         let steps = ShoppingMerge.plan(state.server.items)
         guard !steps.isEmpty else { return }
         for step in steps {

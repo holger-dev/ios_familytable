@@ -16,11 +16,13 @@ enum NC {
         let shoppingDay: ShoppingDay?
         let nextShopping: Date?
         let display: DisplayLink?
+        let groupId: String?
 
         struct Member: Decodable {
             let uid: String
             let displayName: String?
             let isParent: Bool
+            let isOwner: Bool?
         }
 
         var summary: FamilySummary {
@@ -31,11 +33,12 @@ enum NC {
             FamilyDetail(
                 id: id, name: name, role: isParent ? .parent : .member,
                 members: (members ?? []).map {
-                    FamilyMember(userId: $0.uid, displayName: $0.displayName ?? $0.uid, role: $0.isParent ? .parent : .member)
+                    FamilyMember(userId: $0.uid, displayName: $0.displayName ?? $0.uid, role: $0.isParent ? .parent : .member,
+                                 isOwner: $0.isOwner)
                 },
                 meals: (meals ?? []).enumerated().map { MealSlot(key: String($0.offset), label: $0.element) },
                 timezone: timezone, shoppingDay: shoppingDay, nextShopping: nextShopping,
-                display: display)
+                display: display, groupId: groupId)
         }
     }
 

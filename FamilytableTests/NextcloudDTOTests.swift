@@ -107,6 +107,18 @@ final class NextcloudDTOTests: XCTestCase {
         XCTAssertEqual(merged.item?.id, 5)
     }
 
+    func testMembersOwnerAndGroup() throws {
+        let f = try decode(NC.Family.self, """
+        {"id":1,"name":"F","isParent":true,"groupId":null,
+         "members":[{"uid":"mama","displayName":"Mama","isParent":true,"isOwner":true},
+                    {"uid":"kind","displayName":"Kind","isParent":false,"isOwner":false}]}
+        """).detail
+        XCTAssertNil(f.groupId)
+        XCTAssertEqual(f.members.map { $0.isOwner == true }, [true, false])
+        let users = try decode([UserMatch].self, #"[{"uid":"oma","displayName":"Oma Gerda"}]"#)
+        XCTAssertEqual(users.first?.displayName, "Oma Gerda")
+    }
+
     func testShoppingDayNextDate() throws {
         // Do, 03.12.2026 12:00 → nächster Samstag 10:00 ist der 05.12.
         var cal = Calendar(identifier: .gregorian)

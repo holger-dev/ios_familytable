@@ -26,6 +26,39 @@ final class NextcloudAPIClient: FamilytableAPI, @unchecked Sendable {
         return f.detail
     }
 
+    func createFamily(name: String) async throws -> FamilyDetail {
+        struct Body: Encodable { let name: String }
+        let f: NC.Family = try await send("POST", "families", body: Body(name: name))
+        return f.detail
+    }
+
+    func searchUsers(familyId: Int, query: String) async throws -> [UserMatch] {
+        guard query.trimmingCharacters(in: .whitespaces).count >= 2 else { return [] }
+        return try await get("families/\(familyId)/users", query: ["q": query, "limit": "20"])
+    }
+
+    func addMember(familyId: Int, uid: String, isParent: Bool) async throws {
+        struct Body: Encodable { let uid: String; let isParent: Bool }
+        try await sendEmpty("POST", "families/\(familyId)/members", body: Body(uid: uid, isParent: isParent))
+    }
+
+    func removeMember(familyId: Int, uid: String) async throws {
+        // appendingPathComponent kodiert Sonderzeichen selbst
+        try await sendEmpty("DELETE", "families/\(familyId)/members/\(uid)")
+    }
+
+    func setParents(familyId: Int, uids: [String]) async throws {
+        struct Body: Encodable { let parents: [String] }
+        try await sendEmpty("PUT", "families/\(familyId)/parents", body: Body(parents: uids))
+    }
+
+    func importGroupMembers(familyId: Int) async throws -> Int {
+        struct Body: Encodable {}
+        struct Response: Decodable { let added: Int? }
+        let r: Response = try await send("POST", "families/\(familyId)/members/import-group", body: Body())
+        return r.added ?? 0
+    }
+
     // MARK: Wochenplan
 
     func plan(familyId: Int, week: ISOWeek) async throws -> WeekPlan {

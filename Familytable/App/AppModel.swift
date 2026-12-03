@@ -157,6 +157,80 @@ final class AppModel {
         }
     }
 
+    // MARK: Mitglieder
+
+    /// Eigener Eintrag in der Mitgliederliste (Konto-ID = Anmeldename; bei E-Mail-Anmeldung evtl. nicht auffindbar).
+    var me: FamilyMember? {
+        guard let login = credentials?.loginName.lowercased() else { return nil }
+        return family?.members.first { $0.userId.lowercased() == login }
+    }
+
+    /// Führt eine Änderung an der Familie aus und lädt sie danach neu.
+    private func changeFamily(_ action: (FamilytableAPI, Int) async throws -> Void) async {
+        guard let api, let id = family?.id else { return }
+        do {
+            try await action(api, id)
+            await select(id)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func addMember(_ user: UserMatch, asParent: Bool) async {
+        await changeFamily { try await $0.addMember(familyId: $1, uid: user.uid, isParent: asParent) }
+    }
+
+    func removeMember(_ member: FamilyMember) async {
+        await changeFamily { try await $0.removeMember(familyId: $1, uid: member.userId) }
+    }
+
+    func setParent(_ member: FamilyMember, _ isParent: Bool) async {
+        guard let family else { return }
+        var parents = Set(family.members.filter { $0.role == .parent }.map(\.userId))
+        if isParent { parents.insert(member.userId) } else { parents.remove(member.userId) }
+        await changeFamily { try await $0.setParents(familyId: $1, uids: parents.sorted()) }
+    }
+
+    /// Gibt eine Meldung zurück, z. B. „2 Mitglieder übernommen“.
+    func importGroupMembers() async -> String? {
+        var message: String?
+        await changeFamily {
+            let n = try await $0.importGroupMembers(familyId: $1)
+            message = n == 0 ? "Alle aus der Gruppe sind schon dabei." : n == 1 ? "1 Mitglied übernommen." : "\(n) Mitglieder übernommen."
+        }
+        return message
+    }
+
+    func searchUsers(_ query: String) async -> [UserMatch] {
+        guard let api, let id = family?.id else { return [] }
+        return (try? await api.searchUsers(familyId: id, query: query)) ?? []
+    }
+
+    /// Selbst austreten; danach die nächste Familie zeigen.
+    func leaveFamily() async {
+        guard let api, let id = family?.id, let me else { return }
+        do {
+            try await api.removeMember(familyId: id, uid: me.userId)
+            selectedFamilyId = nil
+            family = nil; plan = nil; shopping = nil
+            await refreshFamilies()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Neue Familie nur mit Namen (Nextcloud); man selbst ist Elternteil.
+    func createFamily(name: String) async {
+        guard let api else { return }
+        do {
+            let f = try await api.createFamily(name: name)
+            selectedFamilyId = f.id
+            await refreshFamilies()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     // MARK: Familien
 
     var selectedFamilyId: Int? {

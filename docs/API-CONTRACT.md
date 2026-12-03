@@ -24,6 +24,9 @@ Abweichungen zwischen Server und App:
 | Artikel `fromPlan` / `decisionId`, `source` | Gabel-Symbol auf der Kachel |
 | `decision.onShoppingList` | Wagen-Symbol in der Wochenübersicht (orange = Zutaten fehlen noch) |
 | `accept` mit `merged: true` | vorhandener Artikel wird ersetzt statt doppelt angezeigt |
+| Doppelte Artikel führt der Server zusammen (seit 0.5.0) | App führt nur ohne Server (lokal/Demo) selbst zusammen (`ShoppingMerge`) |
+| `GET …/users?q=`, `POST/DELETE …/members`, `PUT …/parents`, `POST …/members/import-group` | Einstellungen → Mitglieder (Eltern), „Familie verlassen“ |
+| `POST /families {name}` | „Familie anlegen“, wenn man noch in keiner Familie ist |
 | `display {enabled, url}`, `POST/DELETE …/display` | Einstellungen → Kühlschrank-Anzeige: Link erzeugen, teilen, kopieren, widerrufen (Eltern) |
 
 ## Offline

@@ -46,23 +46,7 @@ struct SettingsView: View {
                 }
 
                 if let family = model.family, !model.isLocal {
-                    Section {
-                        ForEach(family.members) { member in
-                            HStack {
-                                Image(systemName: member.role == .parent ? "person.crop.circle.badge.checkmark" : "person.crop.circle")
-                                    .foregroundStyle(member.role == .parent ? Color.accentColor : .secondary)
-                                Text(member.displayName)
-                                Spacer()
-                                if member.role == .parent {
-                                    Text("Elternteil").font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    } header: {
-                        Text("Mitglieder")
-                    } footer: {
-                        Text("Neue Mitglieder kommen über die Nextcloud-Gruppe dazu. Eltern, Mahlzeiten und Stichtag stellst du in der Nextcloud-App ein.")
-                    }
+                    MembersSection(family: family)
                 }
 
                 Section {
@@ -280,6 +264,158 @@ private struct DisplayLinkSection: View {
             Button("Widerrufen", role: .destructive) { Task { await model.setDisplayLink(false) } }
         } message: {
             Text("Die Anzeige am Kühlschrank funktioniert dann nicht mehr.")
+        }
+    }
+}
+
+/// Mitglieder der Familie. Eltern fügen Nextcloud-Konten hinzu, entfernen sie und vergeben die Elternrolle.
+private struct MembersSection: View {
+    @Environment(AppModel.self) private var model
+    let family: FamilyDetail
+    @State private var adding = false
+    @State private var removing: FamilyMember?
+    @State private var confirmLeave = false
+    @State private var importMessage: String?
+
+    private var canManage: Bool { family.isParent && model.mode == .nextcloud }
+
+    var body: some View {
+        Section {
+            ForEach(family.members) { member in
+                HStack {
+                    Image(systemName: member.role == .parent ? "person.crop.circle.badge.checkmark" : "person.crop.circle")
+                        .foregroundStyle(member.role == .parent ? Color.accentColor : .secondary)
+                    Text(member.displayName)
+                    if member.userId == model.me?.userId {
+                        Text("(du)").foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(member.isOwner == true ? "Elternteil · angelegt" : member.role == .parent ? "Elternteil" : "")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if canManage && member.isOwner != true {
+                        Menu {
+                            if member.role == .parent {
+                                Button("Kein Elternteil mehr", systemImage: "person.crop.circle") {
+                                    Task { await model.setParent(member, false) }
+                                }
+                            } else {
+                                Button("Zum Elternteil machen", systemImage: "person.crop.circle.badge.checkmark") {
+                                    Task { await model.setParent(member, true) }
+                                }
+                            }
+                            if member.userId != model.me?.userId {
+                                Button("Aus der Familie entfernen", systemImage: "person.badge.minus", role: .destructive) {
+                                    removing = member
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .accessibilityLabel("\(member.displayName) bearbeiten")
+                    }
+                }
+            }
+            if canManage {
+                Button {
+                    adding = true
+                } label: {
+                    Label("Mitglied hinzufügen", systemImage: "person.badge.plus")
+                }
+                if family.groupId != nil {
+                    Button {
+                        Task { importMessage = await model.importGroupMembers() }
+                    } label: {
+                        Label("Neue aus der Gruppe übernehmen", systemImage: "person.3")
+                    }
+                }
+            }
+            if let me = model.me, me.isOwner != true, model.mode == .nextcloud {
+                Button("Familie verlassen", role: .destructive) { confirmLeave = true }
+            }
+            if let importMessage {
+                Text(importMessage).font(.footnote).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Mitglieder")
+        } footer: {
+            Text(canManage
+                 ? "Du kannst jedes Konto dieser Nextcloud hinzufügen. Eltern legen fest, verwalten Mitglieder und dürfen auch nach dem Stichtag noch ändern."
+                 : "Mitglieder und Eltern verwalten die Eltern der Familie.")
+        }
+        .sheet(isPresented: $adding) { AddMemberSheet() }
+        .confirmationDialog("\(removing?.displayName ?? "") entfernen?",
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible) {
+            Button("Entfernen", role: .destructive) {
+                if let m = removing { Task { await model.removeMember(m) } }
+            }
+        } message: {
+            Text("Vorschläge, Stimmen und Einträge bleiben erhalten.")
+        }
+        .confirmationDialog("Familie verlassen?", isPresented: $confirmLeave, titleVisibility: .visible) {
+            Button("Verlassen", role: .destructive) { Task { await model.leaveFamily() } }
+        } message: {
+            Text("Du siehst Plan und Liste von „\(family.name)“ dann nicht mehr. Eltern können dich wieder hinzufügen.")
+        }
+    }
+}
+
+/// Nextcloud-Konten suchen und aufnehmen.
+private struct AddMemberSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var results: [UserMatch] = []
+    @State private var asParent = false
+    @State private var added: Set<String> = []
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Toggle("Als Elternteil", isOn: $asParent)
+                }
+                Section {
+                    if query.trimmingCharacters(in: .whitespaces).count < 2 {
+                        Text("Mindestens 2 Zeichen des Namens oder der Konto-ID eingeben.")
+                            .foregroundStyle(.secondary)
+                    } else if results.isEmpty {
+                        Text("Niemand gefunden.").foregroundStyle(.secondary)
+                    }
+                    ForEach(results) { user in
+                        Button {
+                            Task {
+                                await model.addMember(user, asParent: asParent)
+                                added.insert(user.uid)
+                            }
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(user.displayName).foregroundStyle(Color.primary)
+                                    Text(user.uid).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: added.contains(user.uid) ? "checkmark.circle.fill" : "plus.circle")
+                                    .foregroundStyle(added.contains(user.uid) ? Color.green : Color.accentColor)
+                            }
+                        }
+                        .disabled(added.contains(user.uid))
+                    }
+                }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name oder Konto")
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .task(id: query) {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard !Task.isCancelled else { return }
+                results = await model.searchUsers(query)
+            }
+            .navigationTitle("Mitglied hinzufügen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+            }
         }
     }
 }

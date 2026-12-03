@@ -11,6 +11,15 @@ struct FamilySummary: Codable, Identifiable, Hashable, Sendable {
     let id: Int
     var name: String
     var role: FamilyRole
+    /// Hat die Familie angelegt: immer Mitglied und Elternteil
+    var isOwner: Bool? = nil
+}
+
+/// Nextcloud-Konto aus der Suche „Mitglied hinzufügen“
+struct UserMatch: Codable, Identifiable, Hashable, Sendable {
+    var id: String { uid }
+    let uid: String
+    let displayName: String
 }
 
 struct FamilyMember: Codable, Identifiable, Hashable, Sendable {
@@ -40,6 +49,8 @@ struct FamilyDetail: Codable, Identifiable, Hashable, Sendable {
     var nextShopping: Date? = nil
     /// Kühlschrank-Anzeige im Browser (Link nur für Eltern)
     var display: DisplayLink? = nil
+    /// Verknüpfte Nextcloud-Gruppe (optional)
+    var groupId: String? = nil
 
     var isParent: Bool { role == .parent }
 }

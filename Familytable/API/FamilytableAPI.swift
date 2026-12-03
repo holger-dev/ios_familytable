@@ -45,6 +45,17 @@ protocol FamilytableAPI: Sendable {
     /// Link für die Kühlschrank-Anzeige erzeugen (neu) oder widerrufen (Eltern, nur mit Nextcloud).
     func setDisplayLink(familyId: Int, enabled: Bool) async throws -> DisplayLink
 
+    // Mitglieder (Eltern; nur mit Nextcloud)
+    func createFamily(name: String) async throws -> FamilyDetail
+    func searchUsers(familyId: Int, query: String) async throws -> [UserMatch]
+    func addMember(familyId: Int, uid: String, isParent: Bool) async throws
+    /// Entfernt ein Mitglied; mit der eigenen Konto-ID = Familie verlassen.
+    func removeMember(familyId: Int, uid: String) async throws
+    /// Vollständige Liste der Eltern
+    func setParents(familyId: Int, uids: [String]) async throws
+    /// Fehlende Mitglieder der verknüpften Gruppe übernehmen. Antwort: Anzahl.
+    func importGroupMembers(familyId: Int) async throws -> Int
+
     // Gedächtnis der Schnelleingabe (nur mit Server, lokal bleibt es auf dem Gerät)
     func shoppingUsage(familyId: Int) async throws -> [ItemUsage.Entry]
     func forgetUsage(familyId: Int, name: String) async throws
@@ -56,6 +67,13 @@ extension FamilytableAPI {
     func setDisplayLink(familyId: Int, enabled: Bool) async throws -> DisplayLink {
         throw APIError.forbidden("Die Kühlschrank-Anzeige gibt es nur mit Nextcloud.")
     }
+    private var onlyNextcloud: APIError { .forbidden("Mitglieder gibt es nur mit Nextcloud.") }
+    func createFamily(name: String) async throws -> FamilyDetail { throw onlyNextcloud }
+    func searchUsers(familyId: Int, query: String) async throws -> [UserMatch] { [] }
+    func addMember(familyId: Int, uid: String, isParent: Bool) async throws { throw onlyNextcloud }
+    func removeMember(familyId: Int, uid: String) async throws { throw onlyNextcloud }
+    func setParents(familyId: Int, uids: [String]) async throws { throw onlyNextcloud }
+    func importGroupMembers(familyId: Int) async throws -> Int { throw onlyNextcloud }
 }
 
 enum APIError: LocalizedError, Equatable {
