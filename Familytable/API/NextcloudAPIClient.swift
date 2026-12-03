@@ -26,6 +26,34 @@ final class NextcloudAPIClient: FamilytableAPI, @unchecked Sendable {
         return f.detail
     }
 
+    func updateDisplay(familyId: Int, pin: String?, readonly: Bool?) async throws -> DisplayLink {
+        struct Body: Encodable {
+            let pin: String?
+            let readonly: Bool?
+            enum CodingKeys: String, CodingKey { case pin, readonly }
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                if let pin { try c.encode(pin.isEmpty ? nil : pin, forKey: .pin) }   // "" → null entfernt die PIN
+                try c.encodeIfPresent(readonly, forKey: .readonly)
+            }
+        }
+        return try await send("PUT", "families/\(familyId)/display", body: Body(pin: pin, readonly: readonly))
+    }
+
+    func setNickname(familyId: Int, uid: String, nickname: String?) async throws {
+        struct Body: Encodable {
+            let nickname: String?
+            func encode(to encoder: Encoder) throws {
+                var k = encoder.container(keyedBy: Key.self)
+                try k.encode(nickname, forKey: .nickname)   // null entfernt den Spitznamen
+            }
+            enum Key: String, CodingKey { case nickname }
+        }
+        let trimmed = nickname?.trimmingCharacters(in: .whitespaces)
+        try await sendEmpty("PUT", "families/\(familyId)/members/\(uid)",
+                            body: Body(nickname: (trimmed?.isEmpty ?? true) ? nil : String(trimmed!.prefix(32))))
+    }
+
     func createFamily(name: String) async throws -> FamilyDetail {
         struct Body: Encodable { let name: String }
         let f: NC.Family = try await send("POST", "families", body: Body(name: name))

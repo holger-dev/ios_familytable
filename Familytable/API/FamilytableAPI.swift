@@ -44,6 +44,10 @@ protocol FamilytableAPI: Sendable {
     func setShoppingDay(familyId: Int, _ day: ShoppingDay?) async throws
     /// Link für die Kühlschrank-Anzeige erzeugen (neu) oder widerrufen (Eltern, nur mit Nextcloud).
     func setDisplayLink(familyId: Int, enabled: Bool) async throws -> DisplayLink
+    /// PIN (4–8 Ziffern; "" entfernt sie) und/oder „nur lesen“; nil lässt den Wert, wie er ist.
+    func updateDisplay(familyId: Int, pin: String?, readonly: Bool?) async throws -> DisplayLink
+    /// Spitzname setzen (nil oder "" entfernt ihn). Eltern für alle, jede Person für sich.
+    func setNickname(familyId: Int, uid: String, nickname: String?) async throws
 
     // Mitglieder (Eltern; nur mit Nextcloud)
     func createFamily(name: String) async throws -> FamilyDetail
@@ -67,6 +71,10 @@ extension FamilytableAPI {
     func setDisplayLink(familyId: Int, enabled: Bool) async throws -> DisplayLink {
         throw APIError.forbidden("Die Kühlschrank-Anzeige gibt es nur mit Nextcloud.")
     }
+    func updateDisplay(familyId: Int, pin: String?, readonly: Bool?) async throws -> DisplayLink {
+        throw APIError.forbidden("Die Kühlschrank-Anzeige gibt es nur mit Nextcloud.")
+    }
+    func setNickname(familyId: Int, uid: String, nickname: String?) async throws { throw onlyNextcloud }
     private var onlyNextcloud: APIError { .forbidden("Mitglieder gibt es nur mit Nextcloud.") }
     func createFamily(name: String) async throws -> FamilyDetail { throw onlyNextcloud }
     func searchUsers(familyId: Int, query: String) async throws -> [UserMatch] { [] }

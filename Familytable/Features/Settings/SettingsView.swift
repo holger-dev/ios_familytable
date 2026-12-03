@@ -233,6 +233,10 @@ private struct DisplayLinkSection: View {
     let family: FamilyDetail
     @State private var confirmRevoke = false
     @State private var copied = false
+    @State private var editingPin = false
+    @State private var pinText = ""
+
+    private var pinValid: Bool { (4...8).contains(pinText.count) && pinText.allSatisfy { $0.isASCII && $0.isNumber } }
 
     private var link: URL? { family.display?.enabled == true ? family.display?.url : nil }
 
@@ -246,6 +250,16 @@ private struct DisplayLinkSection: View {
                 } label: {
                     Label(copied ? "Kopiert" : "Link kopieren", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
+                Toggle("Nur anzeigen (kein Abhaken)", isOn: Binding(
+                    get: { family.display?.readonly ?? false },
+                    set: { v in Task { await model.updateDisplay(pin: nil, readonly: v) } }))
+                if family.display?.hasPin == true {
+                    LabeledContent("PIN", value: "gesetzt")
+                    Button("PIN ändern") { pinText = ""; editingPin = true }
+                    Button("PIN entfernen") { Task { await model.updateDisplay(pin: "", readonly: nil) } }
+                } else {
+                    Button("PIN festlegen") { pinText = ""; editingPin = true }
+                }
                 Button("Neuen Link erzeugen") { Task { await model.setDisplayLink(true) } }
                 Button("Link widerrufen", role: .destructive) { confirmRevoke = true }
             } else {
@@ -258,7 +272,15 @@ private struct DisplayLinkSection: View {
         } header: {
             Text("Kühlschrank-Anzeige")
         } footer: {
-            Text("Öffne den Link auf einem Tablet am Kühlschrank: Es zeigt Wochenplan und Einkaufsliste, ohne Anmeldung. Wer den Link hat, kann mitlesen. Ein neuer Link macht den alten ungültig.")
+            Text("Öffne den Link auf einem Tablet am Kühlschrank: Es zeigt Wochenplan und Einkaufsliste, ohne Anmeldung. Wer den Link hat, kann mitlesen. Mit PIN fragt die Anzeige einmal danach. Ein neuer Link macht den alten ungültig.")
+        }
+        .alert("PIN für die Anzeige", isPresented: $editingPin) {
+            TextField("4 bis 8 Ziffern", text: $pinText).keyboardType(.numberPad)
+            Button("Sichern") { Task { await model.updateDisplay(pin: pinText, readonly: nil) } }
+                .disabled(!pinValid)
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Die Anzeige am Kühlschrank fragt einmal nach dieser PIN.")
         }
         .confirmationDialog("Link widerrufen?", isPresented: $confirmRevoke, titleVisibility: .visible) {
             Button("Widerrufen", role: .destructive) { Task { await model.setDisplayLink(false) } }
@@ -278,6 +300,13 @@ private struct MembersSection: View {
     @State private var importMessage: String?
 
     private var canManage: Bool { family.isParent && model.mode == .nextcloud }
+    @State private var nicknameFor: FamilyMember?
+    @State private var nicknameText = ""
+
+    /// Eltern für alle, jede Person für sich selbst
+    private func canEditNickname(_ m: FamilyMember) -> Bool {
+        model.mode == .nextcloud && (family.isParent || m.userId == model.me?.userId)
+    }
 
     var body: some View {
         Section {
@@ -285,15 +314,20 @@ private struct MembersSection: View {
                 HStack {
                     Image(systemName: member.role == .parent ? "person.crop.circle.badge.checkmark" : "person.crop.circle")
                         .foregroundStyle(member.role == .parent ? Color.accentColor : .secondary)
-                    Text(member.displayName)
+                    Text(member.shownName).lineLimit(1)
                     if member.userId == model.me?.userId {
                         Text("(du)").foregroundStyle(.secondary)
                     }
                     Spacer()
                     Text(member.isOwner == true ? "Elternteil · angelegt" : member.role == .parent ? "Elternteil" : "")
                         .font(.caption).foregroundStyle(.secondary)
-                    if canManage && member.isOwner != true {
+                    if canEditNickname(member) {
                         Menu {
+                            Button("Spitzname …", systemImage: "face.smiling") {
+                                nicknameFor = member
+                                nicknameText = member.nickname ?? ""
+                            }
+                            if canManage && member.isOwner != true {
                             if member.role == .parent {
                                 Button("Kein Elternteil mehr", systemImage: "person.crop.circle") {
                                     Task { await model.setParent(member, false) }
@@ -307,6 +341,7 @@ private struct MembersSection: View {
                                 Button("Aus der Familie entfernen", systemImage: "person.badge.minus", role: .destructive) {
                                     removing = member
                                 }
+                            }
                             }
                         } label: {
                             Image(systemName: "ellipsis.circle")
@@ -344,6 +379,21 @@ private struct MembersSection: View {
                  : "Mitglieder und Eltern verwalten die Eltern der Familie.")
         }
         .sheet(isPresented: $adding) { AddMemberSheet() }
+        .alert("Spitzname für \(nicknameFor?.displayName ?? "")",
+               isPresented: Binding(get: { nicknameFor != nil }, set: { if !$0 { nicknameFor = nil } })) {
+            TextField("z. B. 🦊 Fuchs", text: $nicknameText)
+            Button("Sichern") {
+                if let m = nicknameFor { Task { await model.setNickname(m, nicknameText) } }
+            }
+            if nicknameFor?.nickname != nil {
+                Button("Entfernen", role: .destructive) {
+                    if let m = nicknameFor { Task { await model.setNickname(m, nil) } }
+                }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Bis zu 32 Zeichen, Emojis erlaubt. Erscheint in der App und auf der Kühlschrank-Anzeige.")
+        }
         .confirmationDialog("\(removing?.displayName ?? "") entfernen?",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible) {

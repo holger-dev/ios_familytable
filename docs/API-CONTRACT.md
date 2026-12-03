@@ -27,6 +27,8 @@ Abweichungen zwischen Server und App:
 | Doppelte Artikel führt der Server zusammen (seit 0.5.0) | App führt nur ohne Server (lokal/Demo) selbst zusammen (`ShoppingMerge`) |
 | `GET …/users?q=`, `POST/DELETE …/members`, `PUT …/parents`, `POST …/members/import-group` | Einstellungen → Mitglieder (Eltern), „Familie verlassen“ |
 | `POST /families {name}` | „Familie anlegen“, wenn man noch in keiner Familie ist |
+| `display {hasPin, readonly}`, `PUT …/display {pin, readonly}` | Einstellungen → Kühlschrank-Anzeige: PIN festlegen/ändern/entfernen, „Nur anzeigen“ |
+| `members[].nickname`, `PUT …/members/{uid} {nickname}` | Spitzname im Mitglieder-Menü (Eltern für alle, sonst nur sich selbst) |
 | `display {enabled, url}`, `POST/DELETE …/display` | Einstellungen → Kühlschrank-Anzeige: Link erzeugen, teilen, kopieren, widerrufen (Eltern) |
 
 ## Offline

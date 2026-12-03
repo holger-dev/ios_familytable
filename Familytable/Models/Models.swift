@@ -27,6 +27,13 @@ struct FamilyMember: Codable, Identifiable, Hashable, Sendable {
     var role: FamilyRole
     /// Hat die Familie angelegt: immer Mitglied und Elternteil
     var isOwner: Bool? = nil
+    /// Spitzname, z. B. „🦊 Fuchs“
+    var nickname: String? = nil
+
+    var shownName: String {
+        guard let nickname, !nickname.isEmpty else { return displayName }
+        return "\(nickname) (\(displayName))"
+    }
 }
 
 struct MealSlot: Codable, Identifiable, Hashable, Sendable {
@@ -58,6 +65,10 @@ struct FamilyDetail: Codable, Identifiable, Hashable, Sendable {
 struct DisplayLink: Codable, Hashable, Sendable {
     var enabled: Bool
     var url: URL?
+    /// Anzeige ist mit einer PIN geschützt
+    var hasPin: Bool? = nil
+    /// Anzeige nur zum Lesen (kein Abhaken am Kühlschrank)
+    var readonly: Bool? = nil
 }
 
 struct ShoppingDay: Codable, Hashable, Sendable {

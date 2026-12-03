@@ -23,6 +23,7 @@ enum NC {
             let displayName: String?
             let isParent: Bool
             let isOwner: Bool?
+            let nickname: String?
         }
 
         var summary: FamilySummary {
@@ -34,7 +35,7 @@ enum NC {
                 id: id, name: name, role: isParent ? .parent : .member,
                 members: (members ?? []).map {
                     FamilyMember(userId: $0.uid, displayName: $0.displayName ?? $0.uid, role: $0.isParent ? .parent : .member,
-                                 isOwner: $0.isOwner)
+                                 isOwner: $0.isOwner, nickname: $0.nickname)
                 },
                 meals: (meals ?? []).enumerated().map { MealSlot(key: String($0.offset), label: $0.element) },
                 timezone: timezone, shoppingDay: shoppingDay, nextShopping: nextShopping,

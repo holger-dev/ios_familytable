@@ -157,6 +157,18 @@ final class AppModel {
         }
     }
 
+    /// PIN ("" entfernt) und „nur anzeigen“ der Kühlschrank-Anzeige.
+    func updateDisplay(pin: String?, readonly: Bool?) async {
+        await changeFamily { api, id in
+            let link = try await api.updateDisplay(familyId: id, pin: pin, readonly: readonly)
+            await MainActor.run { self.family?.display = link }
+        }
+    }
+
+    func setNickname(_ member: FamilyMember, _ nickname: String?) async {
+        await changeFamily { try await $0.setNickname(familyId: $1, uid: member.userId, nickname: nickname) }
+    }
+
     // MARK: Mitglieder
 
     /// Eigener Eintrag in der Mitgliederliste (Konto-ID = Anmeldename; bei E-Mail-Anmeldung evtl. nicht auffindbar).

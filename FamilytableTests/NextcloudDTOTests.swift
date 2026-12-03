@@ -115,6 +115,12 @@ final class NextcloudDTOTests: XCTestCase {
         """).detail
         XCTAssertNil(f.groupId)
         XCTAssertEqual(f.members.map { $0.isOwner == true }, [true, false])
+        let g = try decode(NC.Family.self, """
+        {"id":2,"name":"G","isParent":true,"display":{"enabled":true,"hasPin":true,"readonly":false,"url":null},
+         "members":[{"uid":"ben","displayName":"Ben","isParent":false,"nickname":"🦊 Fuchs"}]}
+        """).detail
+        XCTAssertEqual(g.display?.hasPin, true)
+        XCTAssertEqual(g.members.first?.shownName, "🦊 Fuchs (Ben)")
         let users = try decode([UserMatch].self, #"[{"uid":"oma","displayName":"Oma Gerda"}]"#)
         XCTAssertEqual(users.first?.displayName, "Oma Gerda")
     }
