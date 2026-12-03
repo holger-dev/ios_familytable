@@ -46,17 +46,26 @@ enum ReminderScheduler {
                        body: "\(familyName): Bis \(DayFormat.deadline(deadline)) kannst du für KW \(week.week) Gerichte vorschlagen und abstimmen.")
     }
 
-    static func scheduleShopping(familyId: Int, familyName: String, deadline: Date?) async {
+    /// Erinnert vor der Frist der Liste, sonst vor dem festen Einkaufstag.
+    static func scheduleShopping(familyId: Int, familyName: String, deadline: Date?, shoppingDay: Date? = nil) async {
         let id = "shopping-\(familyId)"
         let defaults = UserDefaults.standard
-        guard defaults.bool(forKey: Key.shopping), let deadline else {
+        let lead = TimeInterval(defaults.integer(forKey: Key.shoppingLead) * 60)
+        guard defaults.bool(forKey: Key.shopping) else {
             remove([id])
             return
         }
-        let lead = TimeInterval(defaults.integer(forKey: Key.shoppingLead) * 60)
-        await schedule(id: id, at: deadline.addingTimeInterval(-lead),
-                       title: "Einkaufsliste schließt bald",
-                       body: "\(familyName): Trag bis \(DayFormat.deadline(deadline)) ein, was noch fehlt.")
+        if let deadline, deadline > Date() {
+            await schedule(id: id, at: deadline.addingTimeInterval(-lead),
+                           title: "Einkaufsliste schließt bald",
+                           body: "\(familyName): Trag bis \(DayFormat.deadline(deadline)) ein, was noch fehlt.")
+        } else if let shoppingDay {
+            await schedule(id: id, at: shoppingDay.addingTimeInterval(-lead),
+                           title: "Bald wird eingekauft",
+                           body: "\(familyName): Einkauf \(DayFormat.deadline(shoppingDay)). Steht alles auf der Liste?")
+        } else {
+            remove([id])
+        }
     }
 
     static func removeAll() {

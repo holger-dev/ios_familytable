@@ -13,11 +13,16 @@ enum NC {
         let meals: [String]?
         let timezone: String?
         let members: [Member]?
+        let shoppingDay: ShoppingDay?
+        let nextShopping: Date?
+        let groupId: String?
 
         struct Member: Decodable {
             let uid: String
             let displayName: String?
             let isParent: Bool
+            let isOwner: Bool?
+            let nickname: String?
         }
 
         var summary: FamilySummary {
@@ -28,10 +33,12 @@ enum NC {
             FamilyDetail(
                 id: id, name: name, role: isParent ? .parent : .member,
                 members: (members ?? []).map {
-                    FamilyMember(userId: $0.uid, displayName: $0.displayName ?? $0.uid, role: $0.isParent ? .parent : .member)
+                    FamilyMember(userId: $0.uid, displayName: $0.displayName ?? $0.uid, role: $0.isParent ? .parent : .member,
+                                 isOwner: $0.isOwner, nickname: $0.nickname)
                 },
                 meals: (meals ?? []).enumerated().map { MealSlot(key: String($0.offset), label: $0.element) },
-                timezone: timezone)
+                timezone: timezone, shoppingDay: shoppingDay, nextShopping: nextShopping,
+                groupId: groupId)
         }
     }
 
@@ -40,6 +47,9 @@ enum NC {
         let voteDeadline: Date?
         let canEdit: Bool
         let days: [Day]
+        let phase: PlanPhase?
+        let stats: PlanStats?
+        let shoppingSync: PlanSyncState?
 
         struct Day: Decodable {
             let date: String
@@ -60,6 +70,7 @@ enum NC {
             let proposalId: Int?
             let decidedBy: String?
             let decidedByDisplayName: String?
+            let onShoppingList: Bool?
         }
 
         var model: WeekPlan {
@@ -69,11 +80,12 @@ enum NC {
                         key: String(meal.index), label: meal.name,
                         decision: meal.decision.map {
                             Familytable.Decision(proposalId: $0.proposalId, title: $0.title, recipeId: $0.recipeId,
-                                     recipeUrl: $0.recipeUrl, decidedBy: $0.decidedByDisplayName ?? $0.decidedBy)
+                                     recipeUrl: $0.recipeUrl, decidedBy: $0.decidedByDisplayName ?? $0.decidedBy,
+                                     onShoppingList: $0.onShoppingList)
                         },
                         proposals: meal.proposals.map(\.model))
                 })
-            })
+            }, phase: phase, stats: stats, shoppingSync: shoppingSync)
         }
     }
 
@@ -94,7 +106,8 @@ enum NC {
                 id: id, title: title, recipeId: recipeId, recipeUrl: recipeUrl,
                 createdBy: createdBy ?? "", createdByName: createdByDisplayName,
                 votes: votes ?? 0, myVote: myVote ?? false,
-                voters: voters?.compactMap { $0.displayName ?? $0.uid }, canDelete: canDelete ?? false)
+                voters: voters?.compactMap { $0.displayName ?? $0.uid }, canDelete: canDelete ?? false,
+                voterIds: voters?.compactMap(\.uid))
         }
     }
 
@@ -124,10 +137,15 @@ enum NC {
         let createdBy: String?
         let createdAt: Date?
         let doneAt: Date?
+        let icon: String?
+        let fromPlan: Bool?
+        let decisionId: Int?
 
         var item: ShoppingItem {
             ShoppingItem(id: id, name: name, quantity: quantity, unit: unit, haveQuantity: haveQuantity,
-                         note: note, done: done, createdBy: createdBy, updatedAt: doneAt ?? createdAt)
+                         note: note, done: done, createdBy: createdBy, updatedAt: doneAt ?? createdAt,
+                         icon: (icon?.isEmpty ?? true) ? nil : icon,
+                         fromPlan: fromPlan ?? (decisionId != nil), source: source)
         }
 
         var suggestion: IngredientSuggestion {
@@ -141,10 +159,31 @@ enum NC {
         let canAdd: Bool
         let items: [Item]
         let suggestions: [Item]
+        let planSync: PlanSyncState?
 
         var model: ShoppingList {
-            ShoppingList(deadline: deadline, locked: !canAdd, items: items.map(\.item), suggestions: suggestions.map(\.suggestion))
+            ShoppingList(deadline: deadline, locked: !canAdd, items: items.map(\.item),
+                         suggestions: suggestions.map(\.suggestion), planSync: planSync)
         }
+    }
+
+    /// GET /shopping/usage
+    struct Usage: Decodable {
+        let name: String
+        let count: Int
+        let lastUsed: Date?
+        let quantity: Double?
+        let unit: String?
+
+        var entry: ItemUsage.Entry {
+            ItemUsage.Entry(name: name, count: count, lastUsed: lastUsed ?? .distantPast, quantity: quantity, unit: unit)
+        }
+    }
+
+    struct SyncResponse: Decodable {
+        let added: Int?
+        let removed: Int?
+        let dishes: Int?
     }
 
     struct AcceptResponse: Decodable {

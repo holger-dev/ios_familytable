@@ -3,10 +3,14 @@ import SwiftUI
 struct MainView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("selectedTab") private var tab = 0
+    @AppStorage(KioskKey.active) private var kioskActive = false
 
     var body: some View {
         Group {
-            if let family = model.family, let plan = model.plan, let shopping = model.shopping {
+            if let family = model.family, let plan = model.plan, let shopping = model.shopping, kioskActive {
+                KioskView(family: family, plan: plan, shopping: shopping)
+                    .id(family.id)
+            } else if let family = model.family, let plan = model.plan, let shopping = model.shopping {
                 TabView(selection: $tab) {
                     PlanView(store: plan, family: family)
                         .tabItem { Label("Wochenplan", systemImage: "calendar") }
@@ -87,20 +91,34 @@ struct FamilySwitcher: ToolbarContent {
 
 struct NoFamilyView: View {
     @Environment(AppModel.self) private var model
+    @State private var creating = false
+    @State private var newName = ""
 
     var body: some View {
         NavigationStack {
             ContentUnavailableView {
                 Label("Noch keine Familie", systemImage: "person.3")
             } description: {
-                Text("Lege die Familie zuerst in der Nextcloud-App „Familytable“ an. Alle Mitglieder der gewählten Nextcloud-Gruppe gehören dann dazu.")
+                Text("Leg hier eine Familie an und füge in den Einstellungen Mitglieder hinzu. Oder lass dich von einem Elternteil hinzufügen.")
             } actions: {
-                Button("Erneut laden") { Task { await model.refreshFamilies() } }
+                Button("Familie anlegen") { creating = true }
                     .buttonStyle(.borderedProminent)
+                Button("Erneut laden") { Task { await model.refreshFamilies() } }
                 if let server = model.credentials?.server {
                     Link("Nextcloud öffnen", destination: server.appendingPathComponent("index.php/apps/familytable/"))
                 }
                 Button("Abmelden", role: .destructive) { Task { await model.logout() } }
+            }
+            .alert("Familie anlegen", isPresented: $creating) {
+                TextField("Name, z. B. Familie Muster", text: $newName)
+                Button("Anlegen") {
+                    let name = newName.trimmingCharacters(in: .whitespaces)
+                    guard !name.isEmpty else { return }
+                    Task { await model.createFamily(name: name) }
+                }
+                Button("Abbrechen", role: .cancel) {}
+            } message: {
+                Text("Du bist dann Elternteil und kannst Mitglieder hinzufügen.")
             }
         }
     }

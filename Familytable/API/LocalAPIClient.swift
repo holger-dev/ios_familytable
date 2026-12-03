@@ -14,6 +14,10 @@ actor LocalAPIClient: FamilytableAPI {
         var lists: [Int: ShoppingList] = [:]
         var clientIds: [String: Int] = [:]
         var nextId = 1000
+        /// Abgeglichene Festlegungen: "fid|date|meal" → Vorschlags-ID (optional, ältere Dateien haben es nicht)
+        var synced: [String: Int]? = nil
+        /// Artikel aus dem Plan: Artikel-ID → "fid|date|meal"
+        var planItems: [Int: String]? = nil
     }
 
     nonisolated let mode: Mode
@@ -99,8 +103,16 @@ actor LocalAPIClient: FamilytableAPI {
     }
 
     func family(_ familyId: Int) async throws -> FamilyDetail {
-        guard let f = db.families.first(where: { $0.id == familyId }) else { throw APIError.notFound }
+        guard var f = db.families.first(where: { $0.id == familyId }) else { throw APIError.notFound }
+        f.nextShopping = f.shoppingDay?.next()
         return f
+    }
+
+    func setShoppingDay(familyId: Int, _ day: ShoppingDay?) async throws {
+        guard let i = db.families.firstIndex(where: { $0.id == familyId }) else { throw APIError.notFound }
+        guard db.families[i].isParent else { throw APIError.forbidden(nil) }
+        db.families[i].shoppingDay = day
+        save()
     }
 
     // MARK: Wochenplan
@@ -112,20 +124,131 @@ actor LocalAPIClient: FamilytableAPI {
         let days: [PlanDay] = (0..<7).map { offset in
             let date = DayFormat.isoDay.string(from: cal.date(byAdding: .day, value: offset, to: monday)!)
             let meals = fam.meals.map { slot in
-                PlanMeal(key: slot.key, label: slot.label,
-                         decision: db.decisions[key(familyId, date, slot.key)],
-                         proposals: db.proposals[key(familyId, date, slot.key)] ?? [])
+                var decision = db.decisions[key(familyId, date, slot.key)]
+                // Vergangene Tage werden nicht mehr abgeglichen, also auch kein Wagen-Hinweis
+                if let d = decision, !ingredients(for: d.title).isEmpty, date >= DayFormat.isoDay.string(from: Date()) {
+                    decision?.onShoppingList = db.synced?[key(familyId, date, slot.key)] == d.proposalId
+                }
+                let byName = Dictionary(fam.members.map { ($0.displayName, $0.userId) }, uniquingKeysWith: { a, _ in a })
+                let proposals = (db.proposals[key(familyId, date, slot.key)] ?? []).map { p -> Proposal in
+                    var p = p
+                    p.voterIds = p.voters?.compactMap { byName[$0] }
+                    return p
+                }
+                return PlanMeal(key: slot.key, label: slot.label,
+                         decision: decision,
+                         proposals: proposals)
             }
             return PlanDay(date: date, meals: meals)
         }
-        guard mode == .demo else {
-            // Lokal gibt es keinen Stichtag: wer das Gerät hat, entscheidet.
-            return WeekPlan(week: week.description, deadline: nil, locked: false, days: days)
+        // Lokal gibt es keinen Stichtag: wer das Gerät hat, entscheidet.
+        // Demo: Abstimmung ist vorbei, damit man „Spitzenreiter übernehmen“ und den Abgleich ausprobieren kann.
+        // Kommende Wochen: Abstimmung läuft noch.
+        let deadline: Date? = mode != .demo ? nil
+            : week <= .current ? cal.date(byAdding: .hour, value: -3, to: Date())
+            : cal.date(byAdding: .day, value: -2, to: monday)
+        var plan = WeekPlan(week: week.description, deadline: deadline, locked: mode == .demo && fam.role != .parent, days: days)
+        plan.shoppingSync = syncState(familyId)
+        return plan
+    }
+
+    func decideLeaders(familyId: Int, week: ISOWeek) async throws -> Int {
+        let fam = try await family(familyId)
+        guard fam.isParent else { throw APIError.forbidden(nil) }
+        let plan = try await plan(familyId: familyId, week: week)
+        var count = 0
+        for day in plan.days {
+            for meal in day.meals where meal.decision == nil {
+                guard let leader = meal.rankedProposals.first, leader.votes > 0 else { continue }
+                db.decisions[key(familyId, day.date, meal.key)] =
+                    Decision(proposalId: leader.id, title: leader.title, recipeId: leader.recipeId, recipeUrl: nil, decidedBy: "Ich")
+                count += 1
+            }
         }
-        // Demo: Abstimmung läuft noch zwei Tage, damit man alles ausprobieren kann
-        let deadline = cal.date(byAdding: .day, value: 2, to: Date())
-        let locked = false
-        return WeekPlan(week: week.description, deadline: deadline, locked: locked, days: days)
+        save()
+        return count
+    }
+
+    // MARK: Abgleich Plan → Einkaufsliste
+
+    /// Zutaten der Beispielrezepte (nur Demo; ohne Nextcloud gibt es keine Rezepte).
+    static let demoIngredients: [String: [(String, Double?, String?)]] = [
+        "Pfannkuchen": [("Mehl", 250, "g"), ("Milch", 0.5, "l"), ("Eier", 3, nil)],
+        "Kartoffelsuppe": [("Kartoffeln", 1, "kg"), ("Möhren", 3, nil), ("Lauch", 1, nil), ("Gemüsebrühe", 1, "l")],
+        "Lasagne": [("Lasagneplatten", 250, "g"), ("Hackfleisch", 500, "g"), ("Passierte Tomaten", 500, "g"), ("Mozzarella", 2, nil)],
+        "Spaghetti Bolognese": [("Spaghetti", 500, "g"), ("Hackfleisch", 400, "g"), ("Passierte Tomaten", 500, "g"), ("Zwiebeln", 2, nil)],
+        "Gemüsecurry": [("Kokosmilch", 400, "ml"), ("Reis", 300, "g"), ("Paprika", 2, nil), ("Currypaste", 1, nil)],
+        "Fischstäbchen mit Kartoffelbrei": [("Fischstäbchen", 1, nil), ("Kartoffeln", 1, "kg"), ("Milch", 0.2, "l")],
+        "Chili sin Carne": [("Kidneybohnen", 2, nil), ("Mais", 1, nil), ("Paprika", 2, nil), ("Passierte Tomaten", 500, "g")],
+        "Flammkuchen": [("Flammkuchenteig", 2, nil), ("Schmand", 200, "g"), ("Zwiebeln", 2, nil)],
+        "Wraps": [("Tortillas", 8, nil), ("Salat", 1, nil), ("Tomaten", 4, nil), ("Feta", 200, "g")],
+    ]
+
+    private func ingredients(for title: String) -> [(String, Double?, String?)] {
+        mode == .demo ? Self.demoIngredients[title] ?? [] : []
+    }
+
+    /// Festlegungen mit Zutaten ab heute, die noch nicht abgeglichen sind, und abgeglichene, die es nicht mehr gibt.
+    private func syncDiff(_ familyId: Int) -> (new: [(String, Decision)], removed: [String]) {
+        let today = DayFormat.isoDay.string(from: Date())
+        let prefix = "\(familyId)|"
+        let synced = db.synced ?? [:]
+        let new = db.decisions
+            .filter { $0.key.hasPrefix(prefix) && dateOf($0.key) >= today && synced[$0.key] != $0.value.proposalId
+                      && !ingredients(for: $0.value.title).isEmpty }
+            .sorted { $0.key < $1.key }
+            .map { ($0.key, $0.value) }
+        let removed = synced
+            .filter { $0.key.hasPrefix(prefix) && db.decisions[$0.key]?.proposalId != $0.value }
+            .map(\.key)
+        return (new, removed)
+    }
+
+    private func dateOf(_ key: String) -> String {
+        let parts = key.split(separator: "|")
+        return parts.count > 1 ? String(parts[1]) : ""
+    }
+
+    private func syncState(_ familyId: Int) -> PlanSyncState? {
+        guard mode == .demo else { return nil }
+        let diff = syncDiff(familyId)
+        return PlanSyncState(pending: !diff.new.isEmpty || !diff.removed.isEmpty,
+                             newDishes: diff.new.count, removedDishes: diff.removed.count)
+    }
+
+    func syncShoppingWithPlan(familyId: Int, week: ISOWeek?) async throws -> ShoppingSyncResult {
+        let diff = syncDiff(familyId)
+        var list = db.lists[familyId] ?? emptyList()
+        var synced = db.synced ?? [:]
+        var planItems = db.planItems ?? [:]
+        var removed = 0
+        for k in diff.removed {
+            let date = dateOf(k), meal = String(k.split(separator: "|").last ?? "")
+            let before = list.suggestions.count + list.items.count
+            list.suggestions.removeAll { $0.date == date && $0.meal == meal }
+            // Nur offene Plan-Artikel dieses Gerichts, nie eigene oder erledigte
+            list.items.removeAll { planItems[$0.id] == k && !$0.done }
+            removed += before - list.suggestions.count - list.items.count
+            synced[k] = nil
+        }
+        var added = 0
+        for (k, decision) in diff.new {
+            let date = dateOf(k), meal = String(k.split(separator: "|").last ?? "")
+            list.suggestions.removeAll { $0.date == date && $0.meal == meal }
+            for (name, q, unit) in ingredients(for: decision.title) {
+                let raw = q.map { "\(Quantity(value: $0, unit: unit).formatted) \(name)" } ?? name
+                list.suggestions.append(IngredientSuggestion(id: newId(), name: name, quantity: q, unit: unit, raw: raw,
+                                                             recipeTitle: decision.title, date: date, meal: meal))
+                added += 1
+            }
+            synced[k] = decision.proposalId
+        }
+        planItems = planItems.filter { id, _ in list.items.contains { $0.id == id } }
+        db.lists[familyId] = list
+        db.synced = synced
+        db.planItems = planItems
+        save()
+        return ShoppingSyncResult(added: added, removed: removed, dishes: diff.new.count)
     }
 
     func addProposal(familyId: Int, _ new: NewProposal) async throws -> Proposal {
@@ -173,6 +296,33 @@ actor LocalAPIClient: FamilytableAPI {
         }
     }
 
+    private func memberName(_ familyId: Int, _ uid: String) throws -> String {
+        guard let m = db.families.first(where: { $0.id == familyId })?.members.first(where: { $0.userId == uid }) else {
+            throw APIError.notFound
+        }
+        return m.displayName
+    }
+
+    func vote(familyId: Int, proposalId: Int, as uid: String) async throws {
+        let name = try memberName(familyId, uid)
+        mutateProposal(proposalId) {
+            guard !($0.voters ?? []).contains(name) else { return }
+            $0.voters = ($0.voters ?? []) + [name]
+            $0.votes += 1
+            if uid == me { $0.myVote = true }
+        }
+    }
+
+    func unvote(familyId: Int, proposalId: Int, as uid: String) async throws {
+        let name = try memberName(familyId, uid)
+        mutateProposal(proposalId) {
+            guard ($0.voters ?? []).contains(name) else { return }
+            $0.voters?.removeAll { $0 == name }
+            $0.votes -= 1
+            if uid == me { $0.myVote = false }
+        }
+    }
+
     func decide(familyId: Int, date: String, meal: String, proposalId: Int) async throws {
         let k = key(familyId, date, meal)
         guard let p = db.proposals[k]?.first(where: { $0.id == proposalId }) else { throw APIError.notFound }
@@ -199,7 +349,9 @@ actor LocalAPIClient: FamilytableAPI {
     private func emptyList() -> ShoppingList { ShoppingList(deadline: nil, locked: false, items: [], suggestions: []) }
 
     func shoppingList(familyId: Int) async throws -> ShoppingList {
-        db.lists[familyId] ?? emptyList()
+        var list = db.lists[familyId] ?? emptyList()
+        list.planSync = syncState(familyId)
+        return list
     }
 
     func addItem(familyId: Int, _ d: ShoppingItemDraft) async throws -> ShoppingItem {
@@ -240,8 +392,29 @@ actor LocalAPIClient: FamilytableAPI {
         db.lists[familyId]?.suggestions.removeAll { $0.id == suggestionId }
         save()
         if let q = s.quantity, let have = haveQuantity, have >= q { return nil }
-        return try await addItem(familyId: familyId, ShoppingItemDraft(name: s.name, quantity: s.quantity, unit: s.unit,
-                                                                       haveQuantity: haveQuantity, note: s.recipeTitle.map { "für \($0)" }))
+        let source = s.recipeTitle.map { title in
+            s.date.map { "\(title) · \(DayFormat.weekdayShort(for: $0)) \(DayFormat.shortDate(for: $0))" } ?? title
+        }
+        let planKey = s.date.flatMap { d in s.meal.map { key(familyId, d, $0) } }
+        // Gleichnamiger offener Artikel: Menge ergänzen statt doppelt eintragen
+        if var list = db.lists[familyId],
+           let idx = list.items.firstIndex(where: { !$0.done && ItemCatalog.normalize($0.name) == ItemCatalog.normalize(s.name) }) {
+            if let q = s.quantity, list.items[idx].unit == s.unit, let existing = list.items[idx].quantity {
+                list.items[idx].quantity = existing + q - (haveQuantity ?? 0)
+            }
+            list.items[idx].updatedAt = Date()
+            db.lists[familyId] = list
+            save()
+            return list.items[idx]
+        }
+        var item = try await addItem(familyId: familyId, ShoppingItemDraft(name: s.name, quantity: s.quantity, unit: s.unit,
+                                                                           haveQuantity: haveQuantity, note: nil))
+        item.fromPlan = true
+        item.source = source
+        if let idx = db.lists[familyId]?.items.firstIndex(where: { $0.id == item.id }) { db.lists[familyId]?.items[idx] = item }
+        if let planKey { db.planItems = (db.planItems ?? [:]).merging([item.id: planKey]) { $1 } }
+        save()
+        return item
     }
 
     func dismissSuggestion(familyId: Int, suggestionId: Int) async throws {
@@ -336,6 +509,8 @@ actor LocalAPIClient: FamilytableAPI {
                 IngredientSuggestion(id: 21, name: "Milch", quantity: 0.5, unit: "l", raw: "500 ml Milch", recipeTitle: "Pfannkuchen", date: today, meal: "1"),
             ])
         db.lists[2] = ShoppingList(deadline: nil, locked: false, items: [], suggestions: [])
+        db.synced = ["1|\(today)|1": 3]
+        db.families[0].shoppingDay = ShoppingDay(weekday: 6, time: "10:00")
         return db
     }
 }

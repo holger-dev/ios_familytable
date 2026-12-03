@@ -1,57 +1,48 @@
 import SwiftUI
 
+/// Wochenübersicht: pro Tag eine Karte, pro Mahlzeit eine Zeile mit dem Stand
+/// (festgelegt, Spitzenreiter oder offen). Antippen öffnet Vorschläge und Abstimmung.
 struct PlanView: View {
     @Environment(AppModel.self) private var model
     @Bindable var store: PlanStore
     let family: FamilyDetail
-    @State private var proposing: ProposalTarget?
+    @State private var selected: ProposalTarget?
+    @State private var toast: String?
 
     private var canEdit: Bool { family.isParent || !(store.plan?.locked ?? false) }
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    WeekHeader(store: store)
-                    if store.isOffline { OfflineBanner() }
-                    if let plan = store.plan {
-                        DeadlineInfo(plan: plan, isParent: family.isParent)
-                    }
-                }
-                .listRowSeparator(.hidden)
-
-                if let plan = store.plan {
-                    ForEach(plan.days) { day in
-                        Section {
-                            ForEach(day.meals) { meal in
-                                MealCard(store: store, family: family, day: day, meal: meal, canEdit: canEdit) {
-                                    proposing = ProposalTarget(date: day.date, meal: meal.key, label: meal.label)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        WeekHeader(store: store)
+                        if store.isOffline { OfflineBanner() }
+                        if let plan = store.plan {
+                            PhaseCard(plan: plan, family: family, store: store, shopping: model.shopping) { toast = $0 }
+                            ForEach(plan.days) { day in
+                                DayCard(day: day, canEdit: canEdit) { meal in
+                                    selected = ProposalTarget(date: day.date, meal: meal.key, label: meal.label)
                                 }
-                                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+                                .id(day.date)
                             }
-                        } header: {
-                            HStack {
-                                Text(DayFormat.title(for: day.date))
-                                if DayFormat.isToday(day.date) {
-                                    Text("Heute")
-                                        .font(.caption.bold())
-                                        .padding(.horizontal, 6).padding(.vertical, 2)
-                                        .background(.tint, in: Capsule())
-                                        .foregroundStyle(.white)
-                                }
-                            }
+                        } else if store.isLoading {
+                            ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                         }
                     }
-                } else if store.isLoading {
-                    ProgressView().frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 24)
                 }
+                .background(Color(.systemGroupedBackground))
+                .onChange(of: store.plan?.week) { _, _ in scrollToToday(proxy) }
+                .onAppear { scrollToToday(proxy) }
             }
-            .listStyle(.insetGrouped)
             .navigationTitle("Wochenplan")
             .familySwitcher()
+            .toast($toast)
             .refreshable { await store.load() }
-            .sheet(item: $proposing) { target in
-                ProposeSheet(store: store, target: target)
+            .sheet(item: $selected) { target in
+                MealSheet(store: store, family: family, target: target, canEdit: canEdit)
             }
             .alert("Hinweis", isPresented: Binding(
                 get: { store.errorMessage != nil },
@@ -62,6 +53,156 @@ struct PlanView: View {
                 Text(store.errorMessage ?? "")
             }
         }
+    }
+
+    private func scrollToToday(_ proxy: ScrollViewProxy) {
+        // Gibt es oben etwas zu tun (festlegen, Liste aktualisieren), bleibt die Phasenkarte sichtbar
+        guard let plan = store.plan, plan.effectivePhase == .voting,
+              let today = plan.days.first(where: { DayFormat.isToday($0.date) }) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            withAnimation { proxy.scrollTo(today.date, anchor: .top) }
+        }
+    }
+}
+
+private struct DayCard: View {
+    let day: PlanDay
+    let canEdit: Bool
+    let onSelect: (PlanMeal) -> Void
+
+    private var isToday: Bool { DayFormat.isToday(day.date) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(DayFormat.weekday(for: day.date)).font(.headline)
+                Text(DayFormat.shortDate(for: day.date)).font(.subheadline).foregroundStyle(.secondary)
+                if isToday {
+                    Text("Heute")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Color.accentColor, in: Capsule())
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 12)
+            .padding(.bottom, 6)
+
+            ForEach(Array(day.meals.enumerated()), id: \.element.id) { index, meal in
+                if index > 0 { Divider().padding(.leading, 14) }
+                Button { onSelect(meal) } label: {
+                    MealSummaryRow(meal: meal, canEdit: canEdit)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.bottom, 4)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            if isToday {
+                RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.accentColor, lineWidth: 2)
+            }
+        }
+    }
+}
+
+/// Eine Zeile: Mahlzeit links, Stand rechts.
+private struct MealSummaryRow: View {
+    let meal: PlanMeal
+    let canEdit: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(meal.label)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: 80, alignment: .leading)
+
+            if let decision = meal.decision {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Text(decision.title).font(.body.weight(.semibold)).lineLimit(2)
+                Spacer(minLength: 4)
+                if let onList = decision.onShoppingList {
+                    Image(systemName: onList ? "cart.fill" : "cart.badge.plus")
+                        .foregroundStyle(onList ? Color.secondary : Color.accentColor)
+                        .font(.caption)
+                        .accessibilityLabel(onList ? "Zutaten stehen auf der Einkaufsliste" : "Zutaten noch nicht auf der Einkaufsliste")
+                } else if decision.recipeId != nil || decision.recipeUrl != nil {
+                    Image(systemName: "book").foregroundStyle(.secondary).font(.caption)
+                }
+            } else if let leader = meal.rankedProposals.first {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(leader.title).lineLimit(2)
+                    HStack(spacing: 6) {
+                        Label("\(leader.votes)", systemImage: leader.myVote ? "hand.thumbsup.fill" : "hand.thumbsup")
+                        if meal.proposals.count > 1 {
+                            Text("+\(meal.proposals.count - 1)")
+                                .accessibilityLabel("\(meal.proposals.count - 1) weitere Vorschläge")
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                Text("Abstimmen")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.accentColor)
+                    .fixedSize()
+            } else {
+                Text(canEdit ? "Noch offen" : "Nichts geplant").foregroundStyle(.tertiary)
+                Spacer(minLength: 4)
+                if canEdit {
+                    Image(systemName: "plus.circle.fill").foregroundStyle(Color.accentColor).font(.title3)
+                }
+            }
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Vorschläge, Abstimmung und Festlegen für eine Mahlzeit.
+struct MealSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let store: PlanStore
+    let family: FamilyDetail
+    let target: ProposalTarget
+    let canEdit: Bool
+    @State private var proposing: ProposalTarget?
+
+    private var day: PlanDay? { store.plan?.days.first { $0.date == target.date } }
+    private var meal: PlanMeal? { day?.meals.first { $0.key == target.meal } }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let day, let meal {
+                    MealCard(store: store, family: family, day: day, meal: meal, canEdit: canEdit) {
+                        proposing = target
+                    }
+                } else {
+                    ProgressView()
+                }
+            }
+            .listStyle(.insetGrouped)
+            .contentMargins(.top, 4, for: .scrollContent)
+            .listSectionSpacing(.compact)
+            .navigationTitle("\(DayFormat.weekday(for: target.date)) · \(target.label)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+            }
+            .sheet(item: $proposing) { t in
+                ProposeSheet(store: store, target: t)
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -103,30 +244,6 @@ private struct WeekHeader: View {
             }
         }
         .padding(.bottom, store.week != .current ? 14 : 0)
-    }
-}
-
-private struct DeadlineInfo: View {
-    let plan: WeekPlan
-    let isParent: Bool
-
-    var body: some View {
-        if let deadline = plan.deadline {
-            let passed = deadline < Date()
-            Label {
-                if passed {
-                    Text(isParent
-                         ? "Abstimmung beendet (\(DayFormat.deadline(deadline))). Als Elternteil kannst du weiter ändern."
-                         : "Abstimmung beendet (\(DayFormat.deadline(deadline))). Jetzt entscheiden die Eltern.")
-                } else {
-                    Text("Vorschlagen und abstimmen bis \(DayFormat.deadline(deadline))")
-                }
-            } icon: {
-                Image(systemName: passed ? "lock.fill" : "clock")
-            }
-            .font(.footnote)
-            .foregroundStyle(passed ? Color.secondary : Color.primary)
-        }
     }
 }
 

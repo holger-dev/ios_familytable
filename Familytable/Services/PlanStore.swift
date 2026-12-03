@@ -81,6 +81,28 @@ final class PlanStore {
         }
     }
 
+    /// Stimme eines Mitglieds umschalten (Eltern am Anzeige-iPad).
+    func toggleVote(_ proposal: Proposal, for member: FamilyMember) async {
+        let voted = proposal.voterIds?.contains(member.userId) ?? false
+        mutate(proposal.id) {
+            $0.votes += voted ? -1 : 1
+            if voted {
+                $0.voterIds?.removeAll { $0 == member.userId }
+                $0.voters?.removeAll { $0 == member.displayName }
+            } else {
+                $0.voterIds = ($0.voterIds ?? []) + [member.userId]
+                $0.voters = ($0.voters ?? []) + [member.displayName]
+            }
+        }
+        await run {
+            if voted {
+                try await api.unvote(familyId: familyId, proposalId: proposal.id, as: member.userId)
+            } else {
+                try await api.vote(familyId: familyId, proposalId: proposal.id, as: member.userId)
+            }
+        }
+    }
+
     func delete(_ proposal: Proposal) async {
         await run { try await api.deleteProposal(familyId: familyId, proposalId: proposal.id) }
     }
@@ -91,6 +113,17 @@ final class PlanStore {
 
     func undecide(date: String, meal: String) async {
         await run { try await api.undecide(familyId: familyId, date: date, meal: meal) }
+    }
+
+    /// Legt alle offenen Mahlzeiten mit Spitzenreiter fest (Eltern). Gibt eine Meldung zurück.
+    func decideLeaders() async -> String? {
+        var message: String?
+        await run {
+            let n = try await api.decideLeaders(familyId: familyId, week: week)
+            message = n == 0 ? "Es gab nichts festzulegen."
+                : n == 1 ? "1 Mahlzeit festgelegt." : "\(n) Mahlzeiten festgelegt."
+        }
+        return message
     }
 
     var hasCookbook: Bool { api.hasCookbook }

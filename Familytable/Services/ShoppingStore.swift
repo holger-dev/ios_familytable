@@ -15,9 +15,13 @@ final class ShoppingStore {
     private(set) var isOffline = false
     var errorMessage: String?
 
+    /// Was die Familie häufig einträgt (nur auf diesem Gerät).
+    private(set) var usage: ItemUsage
+
     init(familyId: Int, api: FamilytableAPI) {
         self.familyId = familyId
         self.api = api
+        self.usage = OfflineCache.load(ItemUsage.self, name: "usage-\(familyId)") ?? ItemUsage()
         self.state = OfflineCache.load(OfflineShoppingState.self, name: "shopping-\(familyId)") ?? OfflineShoppingState()
     }
 
@@ -37,9 +41,49 @@ final class ShoppingStore {
     func add(name: String, quantity: Double?, unit: String?, note: String?) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        // Steht der Artikel schon offen auf der Liste? Dann nicht doppelt eintragen.
+        if let existing = openItems.first(where: { ItemCatalog.normalize($0.name) == ItemCatalog.normalize(trimmed) }) {
+            if let quantity, quantity != existing.quantity || unit != existing.unit {
+                update(existing, ShoppingItemDraft(quantity: quantity, unit: unit ?? ""))
+            }
+            remember(trimmed, quantity, unit)
+            return
+        }
         let draft = ShoppingItemDraft(name: trimmed, quantity: quantity, unit: unit, haveQuantity: nil,
                                       note: note, done: nil, clientId: UUID().uuidString)
         perform(.create(tempId: state.makeTempId(), draft: draft))
+        remember(trimmed, quantity, unit)
+    }
+
+    /// Schnell eintragen aus einem Vorschlag beim Tippen.
+    func add(_ pick: QuickPick) {
+        // Ein erledigter Artikel gleichen Namens wird wieder geöffnet statt neu angelegt
+        if let done = doneItems.first(where: { ItemCatalog.normalize($0.name) == pick.id }) {
+            var draft = ShoppingItemDraft(done: false)
+            if let q = pick.quantity { draft.quantity = q; draft.unit = pick.unit ?? "" }
+            draft.haveQuantity = 0
+            update(done, draft)
+            remember(pick.name, pick.quantity, pick.unit)
+            return
+        }
+        add(name: pick.name, quantity: pick.quantity, unit: pick.unit, note: nil)
+    }
+
+    /// Vorschläge für das Eingabefeld (ohne Artikel, die schon offen auf der Liste stehen).
+    func picks(for query: String) -> [QuickPick] {
+        let onList = Set(openItems.map { ItemCatalog.normalize($0.name) })
+        return QuickPicker.picks(for: query, usage: usage, excluding: onList)
+    }
+
+    func forget(_ pick: QuickPick) {
+        usage.forget(name: pick.name)
+        OfflineCache.save(usage, name: "usage-\(familyId)")
+        Task { try? await api.forgetUsage(familyId: familyId, name: pick.name) }
+    }
+
+    private func remember(_ name: String, _ quantity: Double?, _ unit: String?) {
+        usage.record(name: name, quantity: quantity, unit: unit)
+        OfflineCache.save(usage, name: "usage-\(familyId)")
     }
 
     /// Text wie „1 l Milch“ oder „500 g Mehl“ zerlegen und eintragen.
@@ -76,6 +120,7 @@ final class ShoppingStore {
     }
 
     func accept(_ suggestion: IngredientSuggestion, have: Double? = nil) {
+        remember(suggestion.name, nil, nil)
         perform(.acceptSuggestion(suggestionId: suggestion.id, tempId: state.makeTempId(), haveQuantity: have))
     }
 
@@ -96,6 +141,60 @@ final class ShoppingStore {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Abgleich mit dem Plan gibt es nur mit Rezepten (Nextcloud bzw. Demo).
+    var canSyncWithPlan: Bool { api.hasCookbook }
+
+    /// Hat sich der Plan seit dem letzten Abgleich geändert?
+    var planSync: PlanSyncState? { state.server.planSync }
+    private(set) var isSyncingPlan = false
+
+    /// Zutaten neu festgelegter Gerichte als Vorschläge holen, abgewählte entfernen.
+    /// Eigene und erledigte Artikel bleiben. Gibt eine Meldung für die Anzeige zurück.
+    func syncWithPlan(week: ISOWeek? = nil) async -> String? {
+        isSyncingPlan = true
+        defer { isSyncingPlan = false }
+        await sync()   // erst eigene Änderungen übertragen
+        do {
+            let r = try await api.syncShoppingWithPlan(familyId: familyId, week: week)
+            await sync()
+            return Self.message(for: r)
+        } catch let error as APIError where error.isTransient {
+            isOffline = true
+            errorMessage = "Ohne Verbindung kann die Liste nicht mit dem Plan abgeglichen werden."
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        return nil
+    }
+
+    static func message(for r: ShoppingSyncResult) -> String {
+        if r.added == 0 && r.removed == 0 { return "Die Liste passt schon zum Plan." }
+        var parts: [String] = []
+        if r.added > 0 {
+            parts.append(r.added == 1 ? "1 Zutat vorgeschlagen" : "\(r.added) Zutaten vorgeschlagen")
+        }
+        if r.removed > 0 {
+            parts.append(r.removed == 1 ? "1 Zutat entfernt" : "\(r.removed) Zutaten entfernt")
+        }
+        var text = parts.joined(separator: ", ")
+        if r.dishes > 0 { text += r.dishes == 1 ? " (1 Gericht)" : " (\(r.dishes) Gerichte)" }
+        return text + "."
+    }
+
+    /// Doppelte Artikel (z. B. dreimal Milch) zu einem zusammenführen, nach denselben Regeln wie der Server.
+    private func consolidateDuplicates() {
+        // Mit Nextcloud führt der Server selbst zusammen (seit 0.5.0); hier nur ohne Server
+        guard api is LocalAPIClient, state.pending.isEmpty, !state.server.locked else { return }
+        let steps = ShoppingMerge.plan(state.server.items)
+        guard !steps.isEmpty else { return }
+        for step in steps {
+            if step.draft != ShoppingItemDraft() { state.enqueue(.update(itemId: step.keep, draft: step.draft)) }
+            for id in step.remove { state.enqueue(.delete(itemId: id)) }
+        }
+        persist()
+        scheduleSync()
     }
 
     private func perform(_ op: PendingShoppingOp) {
@@ -146,6 +245,12 @@ final class ShoppingStore {
             state.lastSync = Date()
             isOffline = false
             persist()
+            consolidateDuplicates()
+            // Gedächtnis der Familie vom Server (falls vorhanden) dazunehmen
+            if let remote = try? await api.shoppingUsage(familyId: familyId), !remote.isEmpty {
+                usage.merge(remote)
+                OfflineCache.save(usage, name: "usage-\(familyId)")
+            }
         } catch let error as APIError where error.isTransient {
             isOffline = true
         } catch {
@@ -162,8 +267,13 @@ final class ShoppingStore {
             return
         case .update(let id, let draft):
             guard id > 0 else { return }
-            let item = try await api.updateItem(familyId: familyId, itemId: id, draft)
-            if let idx = state.server.items.firstIndex(where: { $0.id == id }) { state.server.items[idx] = item }
+            do {
+                let item = try await api.updateItem(familyId: familyId, itemId: id, draft)
+                if let idx = state.server.items.firstIndex(where: { $0.id == id }) { state.server.items[idx] = item }
+            } catch APIError.notFound {
+                // Jemand anderes hat den Artikel inzwischen gelöscht oder zusammengeführt: Änderung still verwerfen
+                state.server.items.removeAll { $0.id == id }
+            }
             return
         case .delete(let id):
             guard id > 0 else { return }
@@ -179,7 +289,12 @@ final class ShoppingStore {
             state.server.suggestions.removeAll { $0.id == sid }
             if let item {
                 state.resolve(tempId: tempId, to: item.id)
-                state.server.items.append(item)
+                // Mit gleichnamigem offenem Artikel zusammengeführt: den vorhandenen ersetzen
+                if let idx = state.server.items.firstIndex(where: { $0.id == item.id }) {
+                    state.server.items[idx] = item
+                } else {
+                    state.server.items.append(item)
+                }
             } else {
                 // Schon genug da: Vorschlag ist weg, spätere Änderungen daran auch
                 state.pending.removeAll { $0.touches(itemId: tempId) && $0 != op }

@@ -17,6 +17,9 @@ protocol FamilytableAPI: Sendable {
     func deleteProposal(familyId: Int, proposalId: Int) async throws
     func vote(familyId: Int, proposalId: Int) async throws
     func unvote(familyId: Int, proposalId: Int) async throws
+    /// Im Namen eines Mitglieds abstimmen (nur Eltern), z. B. am iPad am Kühlschrank.
+    func vote(familyId: Int, proposalId: Int, as uid: String) async throws
+    func unvote(familyId: Int, proposalId: Int, as uid: String) async throws
     func decide(familyId: Int, date: String, meal: String, proposalId: Int) async throws
     func undecide(familyId: Int, date: String, meal: String) async throws
     func searchRecipes(familyId: Int, query: String) async throws -> [Recipe]
@@ -34,6 +37,45 @@ protocol FamilytableAPI: Sendable {
     func dismissSuggestion(familyId: Int, suggestionId: Int) async throws
     func acceptAllSuggestions(familyId: Int) async throws
     func setShoppingDeadline(familyId: Int, deadline: Date?) async throws
+
+    // Ablauf: Spitzenreiter festlegen, Einkaufsliste mit dem Plan abgleichen, Einkaufstag
+    /// Legt jede offene Mahlzeit der Woche mit Spitzenreiter fest (Eltern). Antwort: Anzahl.
+    func decideLeaders(familyId: Int, week: ISOWeek) async throws -> Int
+    /// Zutaten festgelegter Gerichte als Vorschläge auf die Liste, Zutaten abgewählter Gerichte runter.
+    /// Eigene und gekaufte Artikel bleiben unangetastet.
+    func syncShoppingWithPlan(familyId: Int, week: ISOWeek?) async throws -> ShoppingSyncResult
+    func setShoppingDay(familyId: Int, _ day: ShoppingDay?) async throws
+    /// Link für die Kühlschrank-Anzeige erzeugen (neu) oder widerrufen (Eltern, nur mit Nextcloud).
+    /// Spitzname setzen (nil oder "" entfernt ihn). Eltern für alle, jede Person für sich.
+    func setNickname(familyId: Int, uid: String, nickname: String?) async throws
+
+    // Mitglieder (Eltern; nur mit Nextcloud)
+    func createFamily(name: String) async throws -> FamilyDetail
+    func searchUsers(familyId: Int, query: String) async throws -> [UserMatch]
+    func addMember(familyId: Int, uid: String, isParent: Bool) async throws
+    /// Entfernt ein Mitglied; mit der eigenen Konto-ID = Familie verlassen.
+    func removeMember(familyId: Int, uid: String) async throws
+    /// Vollständige Liste der Eltern
+    func setParents(familyId: Int, uids: [String]) async throws
+    /// Fehlende Mitglieder der verknüpften Gruppe übernehmen. Antwort: Anzahl.
+    func importGroupMembers(familyId: Int) async throws -> Int
+
+    // Gedächtnis der Schnelleingabe (nur mit Server, lokal bleibt es auf dem Gerät)
+    func shoppingUsage(familyId: Int) async throws -> [ItemUsage.Entry]
+    func forgetUsage(familyId: Int, name: String) async throws
+}
+
+extension FamilytableAPI {
+    func shoppingUsage(familyId: Int) async throws -> [ItemUsage.Entry] { [] }
+    func forgetUsage(familyId: Int, name: String) async throws {}
+    func setNickname(familyId: Int, uid: String, nickname: String?) async throws { throw onlyNextcloud }
+    private var onlyNextcloud: APIError { .forbidden("Mitglieder gibt es nur mit Nextcloud.") }
+    func createFamily(name: String) async throws -> FamilyDetail { throw onlyNextcloud }
+    func searchUsers(familyId: Int, query: String) async throws -> [UserMatch] { [] }
+    func addMember(familyId: Int, uid: String, isParent: Bool) async throws { throw onlyNextcloud }
+    func removeMember(familyId: Int, uid: String) async throws { throw onlyNextcloud }
+    func setParents(familyId: Int, uids: [String]) async throws { throw onlyNextcloud }
+    func importGroupMembers(familyId: Int) async throws -> Int { throw onlyNextcloud }
 }
 
 enum APIError: LocalizedError, Equatable {

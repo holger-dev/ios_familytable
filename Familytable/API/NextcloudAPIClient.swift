@@ -26,6 +26,53 @@ final class NextcloudAPIClient: FamilytableAPI, @unchecked Sendable {
         return f.detail
     }
 
+    func setNickname(familyId: Int, uid: String, nickname: String?) async throws {
+        struct Body: Encodable {
+            let nickname: String?
+            func encode(to encoder: Encoder) throws {
+                var k = encoder.container(keyedBy: Key.self)
+                try k.encode(nickname, forKey: .nickname)   // null entfernt den Spitznamen
+            }
+            enum Key: String, CodingKey { case nickname }
+        }
+        let trimmed = nickname?.trimmingCharacters(in: .whitespaces)
+        try await sendEmpty("PUT", "families/\(familyId)/members/\(uid)",
+                            body: Body(nickname: (trimmed?.isEmpty ?? true) ? nil : String(trimmed!.prefix(32))))
+    }
+
+    func createFamily(name: String) async throws -> FamilyDetail {
+        struct Body: Encodable { let name: String }
+        let f: NC.Family = try await send("POST", "families", body: Body(name: name))
+        return f.detail
+    }
+
+    func searchUsers(familyId: Int, query: String) async throws -> [UserMatch] {
+        guard query.trimmingCharacters(in: .whitespaces).count >= 2 else { return [] }
+        return try await get("families/\(familyId)/users", query: ["q": query, "limit": "20"])
+    }
+
+    func addMember(familyId: Int, uid: String, isParent: Bool) async throws {
+        struct Body: Encodable { let uid: String; let isParent: Bool }
+        try await sendEmpty("POST", "families/\(familyId)/members", body: Body(uid: uid, isParent: isParent))
+    }
+
+    func removeMember(familyId: Int, uid: String) async throws {
+        // appendingPathComponent kodiert Sonderzeichen selbst
+        try await sendEmpty("DELETE", "families/\(familyId)/members/\(uid)")
+    }
+
+    func setParents(familyId: Int, uids: [String]) async throws {
+        struct Body: Encodable { let parents: [String] }
+        try await sendEmpty("PUT", "families/\(familyId)/parents", body: Body(parents: uids))
+    }
+
+    func importGroupMembers(familyId: Int) async throws -> Int {
+        struct Body: Encodable {}
+        struct Response: Decodable { let added: Int? }
+        let r: Response = try await send("POST", "families/\(familyId)/members/import-group", body: Body())
+        return r.added ?? 0
+    }
+
     // MARK: Wochenplan
 
     func plan(familyId: Int, week: ISOWeek) async throws -> WeekPlan {
@@ -50,6 +97,16 @@ final class NextcloudAPIClient: FamilytableAPI, @unchecked Sendable {
 
     func unvote(familyId: Int, proposalId: Int) async throws {
         try await sendEmpty("DELETE", "families/\(familyId)/proposals/\(proposalId)/vote")
+    }
+
+    private struct VoteAs: Encodable { let uid: String }
+
+    func vote(familyId: Int, proposalId: Int, as uid: String) async throws {
+        try await sendEmpty("POST", "families/\(familyId)/proposals/\(proposalId)/vote", body: VoteAs(uid: uid))
+    }
+
+    func unvote(familyId: Int, proposalId: Int, as uid: String) async throws {
+        try await sendEmpty("DELETE", "families/\(familyId)/proposals/\(proposalId)/vote", body: VoteAs(uid: uid))
     }
 
     func decide(familyId: Int, date: String, meal: String, proposalId: Int) async throws {
@@ -121,6 +178,41 @@ final class NextcloudAPIClient: FamilytableAPI, @unchecked Sendable {
             enum CodingKeys: String, CodingKey { case deadline }
         }
         try await sendEmpty("PUT", "families/\(familyId)/shopping/deadline", body: Body(deadline: deadline))
+    }
+
+    func decideLeaders(familyId: Int, week: ISOWeek) async throws -> Int {
+        struct Response: Decodable { let decided: Int }
+        let r: Response = try await send("POST", "families/\(familyId)/plan/decide-leaders", body: ["week": week.description])
+        return r.decided
+    }
+
+    func syncShoppingWithPlan(familyId: Int, week: ISOWeek?) async throws -> ShoppingSyncResult {
+        let body: [String: String] = week.map { ["week": $0.description] } ?? [:]
+        let r: NC.SyncResponse = try await send("POST", "families/\(familyId)/shopping/sync", body: body)
+        return ShoppingSyncResult(added: r.added ?? 0, removed: r.removed ?? 0, dishes: r.dishes ?? 0)
+    }
+
+    func setShoppingDay(familyId: Int, _ day: ShoppingDay?) async throws {
+        struct Body: Encodable {
+            let weekday: Int?
+            let time: String?
+            enum CodingKeys: String, CodingKey { case shoppingWeekday, shoppingTime }
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(weekday, forKey: .shoppingWeekday)   // null entfernt den Einkaufstag
+                try c.encode(time, forKey: .shoppingTime)
+            }
+        }
+        try await sendEmpty("PUT", "families/\(familyId)", body: Body(weekday: day?.weekday, time: day?.time))
+    }
+
+    func shoppingUsage(familyId: Int) async throws -> [ItemUsage.Entry] {
+        let list: [NC.Usage] = try await get("families/\(familyId)/shopping/usage", query: ["limit": "500"])
+        return list.map(\.entry)
+    }
+
+    func forgetUsage(familyId: Int, name: String) async throws {
+        try await sendEmpty("POST", "families/\(familyId)/shopping/history/forget", body: ["name": name])
     }
 
     // MARK: - HTTP
