@@ -24,11 +24,11 @@ struct KioskView: View {
                 KioskHeader(family: family, offline: shopping.isOffline || plan.isOffline, onExit: exit)
                 if wide {
                     HStack(alignment: .top, spacing: 16) {
-                        KioskWeek(store: plan, family: family).frame(maxWidth: .infinity)
+                        KioskWeek(store: plan, family: family, compact: true).frame(maxWidth: .infinity)
                         KioskShopping(store: shopping, family: family).frame(maxWidth: .infinity)
                     }
                 } else {
-                    KioskWeek(store: plan, family: family).frame(maxHeight: .infinity)
+                    KioskWeek(store: plan, family: family, compact: false).frame(maxHeight: .infinity)
                     KioskShopping(store: shopping, family: family).frame(maxHeight: .infinity)
                 }
             }
@@ -124,6 +124,8 @@ private struct KioskHeader: View {
 private struct KioskWeek: View {
     let store: PlanStore
     let family: FamilyDetail
+    /// Querformat: halbe Breite, „Abstimmen“ nur als Hand
+    let compact: Bool
     @State private var selected: ProposalTarget?
 
     private var canEdit: Bool { family.isParent || !(store.plan?.locked ?? false) }
@@ -141,7 +143,7 @@ private struct KioskWeek: View {
                 ScrollView {
                     VStack(spacing: 10) {
                         ForEach(store.plan?.days ?? []) { day in
-                            KioskDay(day: day) { meal in
+                            KioskDay(day: day, compact: compact) { meal in
                                 selected = ProposalTarget(date: day.date, meal: meal.key, label: meal.label)
                             }
                             .id(day.date)
@@ -179,6 +181,7 @@ private struct KioskWeek: View {
 
 private struct KioskDay: View {
     let day: PlanDay
+    let compact: Bool
     let onSelect: (PlanMeal) -> Void
 
     private var isToday: Bool { DayFormat.isToday(day.date) }
@@ -206,29 +209,37 @@ private struct KioskDay: View {
         .opacity(isPast ? 0.45 : 1)
     }
 
+    private func voteBadge(_ label: Text) -> some View {
+        label
+            .font(.subheadline.bold())
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(Color.accentColor.opacity(0.15), in: Capsule())
+            .foregroundStyle(Color.accentColor)
+            .fixedSize()
+    }
+
     @ViewBuilder private func row(_ meal: PlanMeal) -> some View {
         HStack(spacing: 10) {
             Text(meal.label).font(.subheadline).foregroundStyle(.secondary).frame(width: 110, alignment: .leading).lineLimit(1)
             if let d = meal.decision {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                Text(d.title).font(.title3.weight(.semibold)).lineLimit(1)
+                Text(d.title).font(.title3.weight(.semibold)).lineLimit(2)
             } else if let leader = meal.rankedProposals.first {
-                Text(leader.title).font(.title3).lineLimit(1)
+                Text(leader.title).font(.title3).lineLimit(2).layoutPriority(1)
                 Label("\(leader.votes)", systemImage: "hand.thumbsup.fill").font(.subheadline).foregroundStyle(.secondary)
                 if meal.proposals.count > 1 {
                     Text("+\(meal.proposals.count - 1)").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
-                Text("Abstimmen")
-                    .font(.subheadline.bold())
-                    .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(Color.accentColor.opacity(0.15), in: Capsule())
-                    .foregroundStyle(Color.accentColor)
+                // Im Querformat ist die Spalte schmal: dann nur die Hand, damit der Gerichtname ganz bleibt
+                voteBadge(compact ? Text(Image(systemName: "hand.raised.fill")) : Text("Abstimmen"))
+                    .accessibilityLabel("Abstimmen")
             } else {
                 Text("noch offen").font(.title3).foregroundStyle(.tertiary)
             }
-            Spacer(minLength: 0)
         }
+        // Nur ein Spacer pro Zeile: „Abstimmen“ steht so bündig rechts statt mitten in der Zeile
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 }
