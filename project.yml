@@ -16,7 +16,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Familientisch
-        PRODUCT_BUNDLE_IDENTIFIER: familientisch.heidkamp.dev   # muss zur App in App Store Connect passen
+        PRODUCT_BUNDLE_IDENTIFIER: familytable.heidkamp.dev   # muss zur App in App Store Connect passen
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         MARKETING_VERSION: "0.1.0"

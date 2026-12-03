@@ -51,5 +51,5 @@ scripts/testflight.sh                # signieren und .ipa exportieren
 scripts/testflight.sh --hochladen    # signieren und zu App Store Connect hochladen
 ```
 
-Bundle-ID: `familientisch.heidkamp.dev` (in `project.yml`, muss zur App in App Store Connect passen).
+Bundle-ID: `familytable.heidkamp.dev` (in `project.yml`, muss zur App in App Store Connect passen).
 Die Build-Nummer ist Datum und Uhrzeit, die Version steht in `project.yml` (`MARKETING_VERSION`).

@@ -7,7 +7,7 @@
 #
 # Voraussetzungen fürs Signieren und Hochladen:
 #   - In Xcode (Einstellungen → Accounts) ist das Apple-Developer-Konto angemeldet (Team STPC9PGU2D).
-#   - In App Store Connect gibt es die App mit der Bundle-ID familientisch.heidkamp.dev.
+#   - In App Store Connect gibt es die App mit der Bundle-ID familytable.heidkamp.dev.
 # Xcode legt App-ID, Zertifikat („Apple Distribution“) und Profile dabei automatisch an
 # (-allowProvisioningUpdates). Die Build-Nummer ist Datum und Uhrzeit, damit sie immer steigt.
 set -eu
