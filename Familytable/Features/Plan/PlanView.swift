@@ -201,7 +201,7 @@ private struct ProposalRow: View {
                 Task { await store.toggleVote(proposal) }
             } label: {
                 HStack(spacing: 4) {
-                    Text("👍")
+                    Image(systemName: proposal.myVote ? "hand.thumbsup.fill" : "hand.thumbsup")
                     Text("\(proposal.votes)").monospacedDigit()
                 }
                 .font(.callout)
