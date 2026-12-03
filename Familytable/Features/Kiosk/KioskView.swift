@@ -73,7 +73,10 @@ struct KioskView: View {
 
     private func exit() {
         Task {
-            if !lockExit || model.isDemo || await KioskLock.authenticate() {
+            // In der Demo und ohne Sperre sofort verlassen, sonst erst nach Face ID/Code
+            if !lockExit || model.isDemo {
+                active = false
+            } else if await KioskLock.authenticate() {
                 active = false
             }
         }
