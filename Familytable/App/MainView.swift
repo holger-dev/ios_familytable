@@ -1,0 +1,125 @@
+import SwiftUI
+
+struct MainView: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage("selectedTab") private var tab = 0
+
+    var body: some View {
+        Group {
+            if let family = model.family, let plan = model.plan, let shopping = model.shopping {
+                TabView(selection: $tab) {
+                    PlanView(store: plan, family: family)
+                        .tabItem { Label("Wochenplan", systemImage: "calendar") }
+                        .tag(0)
+                    ShoppingListView(store: shopping, family: family)
+                        .tabItem { Label("Einkauf", systemImage: "cart") }
+                        .badge(shopping.badgeCount)
+                        .tag(1)
+                    SettingsView()
+                        .tabItem { Label("Einstellungen", systemImage: "gearshape") }
+                        .tag(2)
+                }
+                .minimizingTabBar()
+                .id(family.id)
+            } else if model.isLoadingFamilies {
+                ProgressView("Familien werden geladen …")
+            } else {
+                NoFamilyView()
+            }
+        }
+        // Ansicht alle 30 Sekunden auffrischen
+        .task(id: model.family?.id) {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                guard !Task.isCancelled else { break }
+                await model.refresh()
+            }
+        }
+    }
+}
+
+extension View {
+    /// Familienwechsel oben links, nur wenn es mehr als eine Familie gibt
+    /// (sonst bliebe ein leerer Platz in der Leiste).
+    func familySwitcher() -> some View { modifier(FamilySwitcherModifier()) }
+}
+
+private struct FamilySwitcherModifier: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        if model.families.count > 1 {
+            content.toolbar { FamilySwitcher() }
+        } else {
+            content
+        }
+    }
+}
+
+/// Familienwechsel oben in der Navigationsleiste (für Patchwork-Familien).
+struct FamilySwitcher: ToolbarContent {
+    @Environment(AppModel.self) private var model
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            if model.families.count > 1 {
+                Menu {
+                    ForEach(model.families) { f in
+                        Button {
+                            Task { await model.select(f.id) }
+                        } label: {
+                            if f.id == model.family?.id {
+                                Label(f.name, systemImage: "checkmark")
+                            } else {
+                                Text(f.name)
+                            }
+                        }
+                    }
+                } label: {
+                    Label(model.family?.name ?? "Familie", systemImage: "person.3")
+                        .labelStyle(.titleAndIcon)
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+}
+
+struct NoFamilyView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        NavigationStack {
+            ContentUnavailableView {
+                Label("Noch keine Familie", systemImage: "person.3")
+            } description: {
+                Text("Lege die Familie zuerst in der Nextcloud-App „Familytable“ an. Alle Mitglieder der gewählten Nextcloud-Gruppe gehören dann dazu.")
+            } actions: {
+                Button("Erneut laden") { Task { await model.refreshFamilies() } }
+                    .buttonStyle(.borderedProminent)
+                if let server = model.credentials?.server {
+                    Link("Nextcloud öffnen", destination: server.appendingPathComponent("index.php/apps/familytable/"))
+                }
+                Button("Abmelden", role: .destructive) { Task { await model.logout() } }
+            }
+        }
+    }
+}
+
+/// Kleines Band, wenn der Server nicht erreichbar ist.
+struct OfflineBanner: View {
+    var pending: Int = 0
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "wifi.slash")
+            Text(pending > 0 ? "Offline – \(pending) Änderung\(pending == 1 ? "" : "en") werden später übertragen" : "Offline – zuletzt gespeicherter Stand")
+                .font(.footnote)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .foregroundStyle(.orange)
+        .glassSurface(Capsule(), tint: .orange.opacity(0.25))
+    }
+}
