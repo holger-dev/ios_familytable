@@ -74,13 +74,17 @@ struct LoginView: View {
                     .padding(20)
                     .glassSurface(RoundedRectangle(cornerRadius: 28, style: .continuous))
 
-                    Button("Demo ansehen") { model.startDemo() }
-                        .font(.subheadline)
-                        .padding(.bottom, 48)
                 }
                 .padding(.horizontal, 20)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button("Demo ansehen") { model.startDemo() }
+                    .font(.subheadline)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity)
+                    .background(.bar)
             }
             .background(LoginBackground().ignoresSafeArea())
             .scrollDismissesKeyboard(.interactively)
@@ -102,7 +106,8 @@ struct LoginView: View {
                 .font(.system(size: 40, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 88, height: 88)
-                .glassSurface(Circle(), tint: .accentColor)
+                .background(Color.accentColor.gradient, in: Circle())
+                .shadow(color: Color.accentColor.opacity(0.35), radius: 12, y: 6)
             Text("Familytable")
                 .font(.largeTitle.bold())
             Text("Wochenplan, Abstimmung und Einkaufsliste für die ganze Familie.")

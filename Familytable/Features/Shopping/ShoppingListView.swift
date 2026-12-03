@@ -144,8 +144,7 @@ struct ShoppingListView: View {
                 }
                 ForEach(onListMatches(typed)) { item in
                     ItemTile(name: item.name, emoji: item.icon ?? item.catalogItem?.emoji, category: item.category,
-                             detail: "steht drauf", style: .done)
-                        .opacity(0.8)
+                             detail: nil, style: .onList)
                         .accessibilityHint("Steht schon auf der Einkaufsliste")
                 }
                 ForEach(picks) { pick in

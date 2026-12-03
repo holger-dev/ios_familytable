@@ -135,8 +135,9 @@ private struct MealSummaryRow: View {
             Text(meal.label)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 72, alignment: .leading)
-                .lineLimit(2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: 80, alignment: .leading)
 
             if let decision = meal.decision {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
@@ -159,10 +160,10 @@ private struct MealSummaryRow: View {
                     .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
-                Image(systemName: "hand.raised")
-                    .font(.subheadline)
+                Text("Abstimmen")
+                    .font(.caption2.weight(.bold))
                     .foregroundStyle(Color.accentColor)
-                    .accessibilityLabel("Abstimmen")
+                    .fixedSize()
             } else {
                 Text(canEdit ? "Noch offen" : "Nichts geplant").foregroundStyle(.tertiary)
                 Spacer(minLength: 4)

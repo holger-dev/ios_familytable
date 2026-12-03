@@ -182,7 +182,7 @@ enum ItemCatalog {
     pantry;🥜;Nuss-Nougat-Creme;schokocreme
     pantry;🥜;Erdnussbutter
     pantry;🥫;Brühe;gemüsebrühe,hühnerbrühe
-    pantry;🥫;Kokosmilch
+    pantry;🥥;Kokosmilch
     pantry;🥫;Thunfisch
     pantry;🌽;Mais (Dose);maisdose
     pantry;🍅;Tomatenmark

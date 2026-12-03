@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Kachel mit Symbol und Name – für Artikel auf der Liste und für Vorschläge beim Eintippen.
 struct ItemTile: View {
-    enum Style { case open, done, pick, newItem }
+    enum Style { case open, done, pick, newItem, onList }
 
     let name: String
     let emoji: String?
@@ -35,6 +35,9 @@ struct ItemTile: View {
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.8)
                 .strikethrough(style == .done)
+            if style == .onList {
+                Label("steht drauf", systemImage: "checkmark").font(.caption2).labelStyle(.titleAndIcon)
+            }
 
             if let detail {
                 Text(detail)
@@ -70,7 +73,7 @@ struct ItemTile: View {
     private var iconColor: Color {
         switch style {
         case .open: return .white
-        case .done: return .secondary
+        case .done, .onList: return .secondary
         case .pick, .newItem: return category.color
         }
     }
@@ -78,7 +81,7 @@ struct ItemTile: View {
     private var foreground: Color {
         switch style {
         case .open: return .white
-        case .done: return .secondary
+        case .done, .onList: return .secondary
         case .pick, .newItem: return .primary
         }
     }
@@ -86,7 +89,7 @@ struct ItemTile: View {
     private var background: AnyShapeStyle {
         switch style {
         case .open: return AnyShapeStyle(category.color.gradient)
-        case .done: return AnyShapeStyle(Color.secondary.opacity(0.12))
+        case .done, .onList: return AnyShapeStyle(Color.secondary.opacity(0.12))
         case .pick, .newItem: return AnyShapeStyle(category.color.opacity(0.16))
         }
     }
