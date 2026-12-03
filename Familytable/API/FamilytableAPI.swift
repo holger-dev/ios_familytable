@@ -42,6 +42,8 @@ protocol FamilytableAPI: Sendable {
     /// Eigene und gekaufte Artikel bleiben unangetastet.
     func syncShoppingWithPlan(familyId: Int, week: ISOWeek?) async throws -> ShoppingSyncResult
     func setShoppingDay(familyId: Int, _ day: ShoppingDay?) async throws
+    /// Link für die Kühlschrank-Anzeige erzeugen (neu) oder widerrufen (Eltern, nur mit Nextcloud).
+    func setDisplayLink(familyId: Int, enabled: Bool) async throws -> DisplayLink
 
     // Gedächtnis der Schnelleingabe (nur mit Server, lokal bleibt es auf dem Gerät)
     func shoppingUsage(familyId: Int) async throws -> [ItemUsage.Entry]
@@ -51,6 +53,9 @@ protocol FamilytableAPI: Sendable {
 extension FamilytableAPI {
     func shoppingUsage(familyId: Int) async throws -> [ItemUsage.Entry] { [] }
     func forgetUsage(familyId: Int, name: String) async throws {}
+    func setDisplayLink(familyId: Int, enabled: Bool) async throws -> DisplayLink {
+        throw APIError.forbidden("Die Kühlschrank-Anzeige gibt es nur mit Nextcloud.")
+    }
 }
 
 enum APIError: LocalizedError, Equatable {

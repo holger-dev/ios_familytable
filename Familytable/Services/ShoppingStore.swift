@@ -269,7 +269,12 @@ final class ShoppingStore {
             state.server.suggestions.removeAll { $0.id == sid }
             if let item {
                 state.resolve(tempId: tempId, to: item.id)
-                state.server.items.append(item)
+                // Mit gleichnamigem offenem Artikel zusammengeführt: den vorhandenen ersetzen
+                if let idx = state.server.items.firstIndex(where: { $0.id == item.id }) {
+                    state.server.items[idx] = item
+                } else {
+                    state.server.items.append(item)
+                }
             } else {
                 // Schon genug da: Vorschlag ist weg, spätere Änderungen daran auch
                 state.pending.removeAll { $0.touches(itemId: tempId) && $0 != op }

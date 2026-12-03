@@ -15,6 +15,7 @@ enum NC {
         let members: [Member]?
         let shoppingDay: ShoppingDay?
         let nextShopping: Date?
+        let display: DisplayLink?
 
         struct Member: Decodable {
             let uid: String
@@ -33,7 +34,8 @@ enum NC {
                     FamilyMember(userId: $0.uid, displayName: $0.displayName ?? $0.uid, role: $0.isParent ? .parent : .member)
                 },
                 meals: (meals ?? []).enumerated().map { MealSlot(key: String($0.offset), label: $0.element) },
-                timezone: timezone, shoppingDay: shoppingDay, nextShopping: nextShopping)
+                timezone: timezone, shoppingDay: shoppingDay, nextShopping: nextShopping,
+                display: display)
         }
     }
 
@@ -65,6 +67,7 @@ enum NC {
             let proposalId: Int?
             let decidedBy: String?
             let decidedByDisplayName: String?
+            let onShoppingList: Bool?
         }
 
         var model: WeekPlan {
@@ -74,7 +77,8 @@ enum NC {
                         key: String(meal.index), label: meal.name,
                         decision: meal.decision.map {
                             Familytable.Decision(proposalId: $0.proposalId, title: $0.title, recipeId: $0.recipeId,
-                                     recipeUrl: $0.recipeUrl, decidedBy: $0.decidedByDisplayName ?? $0.decidedBy)
+                                     recipeUrl: $0.recipeUrl, decidedBy: $0.decidedByDisplayName ?? $0.decidedBy,
+                                     onShoppingList: $0.onShoppingList)
                         },
                         proposals: meal.proposals.map(\.model))
                 })

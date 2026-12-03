@@ -149,6 +149,11 @@ final class NextcloudAPIClient: FamilytableAPI, @unchecked Sendable {
         try await sendEmpty("PUT", "families/\(familyId)", body: Body(weekday: day?.weekday, time: day?.time))
     }
 
+    func setDisplayLink(familyId: Int, enabled: Bool) async throws -> DisplayLink {
+        let r = try await perform(request(enabled ? "POST" : "DELETE", "families/\(familyId)/display", body: Optional<Empty>.none))
+        return try decode(r)
+    }
+
     func shoppingUsage(familyId: Int) async throws -> [ItemUsage.Entry] {
         let list: [NC.Usage] = try await get("families/\(familyId)/shopping/usage", query: ["limit": "500"])
         return list.map(\.entry)

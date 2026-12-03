@@ -145,6 +145,18 @@ final class AppModel {
         }
     }
 
+    /// Link für die Kühlschrank-Anzeige erzeugen oder widerrufen (Eltern).
+    func setDisplayLink(_ enabled: Bool) async {
+        guard let api, let id = family?.id else { return }
+        do {
+            let link = try await api.setDisplayLink(familyId: id, enabled: enabled)
+            family?.display = link
+            await select(id)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     // MARK: Familien
 
     var selectedFamilyId: Int? {

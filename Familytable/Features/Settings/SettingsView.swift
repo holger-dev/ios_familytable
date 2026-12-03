@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -38,6 +39,10 @@ struct SettingsView: View {
 
                 if let family = model.family, family.isParent || family.shoppingDay != nil {
                     ShoppingDaySection(family: family)
+                }
+
+                if let family = model.family, family.isParent, model.mode == .nextcloud {
+                    DisplayLinkSection(family: family)
                 }
 
                 if let family = model.family, !model.isLocal {
@@ -235,5 +240,46 @@ private struct ShoppingDaySection: View {
             : ShoppingDay(weekday: weekday, time: String(format: "%02d:%02d", comps.hour ?? 10, comps.minute ?? 0))
         guard day != family.shoppingDay else { return }
         Task { await model.setShoppingDay(day) }
+    }
+}
+
+/// Link für ein Tablet am Kühlschrank: zeigt Wochenplan und Einkaufsliste im Browser, ohne Anmeldung.
+private struct DisplayLinkSection: View {
+    @Environment(AppModel.self) private var model
+    let family: FamilyDetail
+    @State private var confirmRevoke = false
+    @State private var copied = false
+
+    private var link: URL? { family.display?.enabled == true ? family.display?.url : nil }
+
+    var body: some View {
+        Section {
+            if let link {
+                ShareLink(item: link) { Label("Link teilen", systemImage: "square.and.arrow.up") }
+                Button {
+                    UIPasteboard.general.url = link
+                    copied = true
+                } label: {
+                    Label(copied ? "Kopiert" : "Link kopieren", systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+                Button("Neuen Link erzeugen") { Task { await model.setDisplayLink(true) } }
+                Button("Link widerrufen", role: .destructive) { confirmRevoke = true }
+            } else {
+                Button {
+                    Task { await model.setDisplayLink(true) }
+                } label: {
+                    Label("Link erzeugen", systemImage: "link.badge.plus")
+                }
+            }
+        } header: {
+            Text("Kühlschrank-Anzeige")
+        } footer: {
+            Text("Öffne den Link auf einem Tablet am Kühlschrank: Es zeigt Wochenplan und Einkaufsliste, ohne Anmeldung. Wer den Link hat, kann mitlesen. Ein neuer Link macht den alten ungültig.")
+        }
+        .confirmationDialog("Link widerrufen?", isPresented: $confirmRevoke, titleVisibility: .visible) {
+            Button("Widerrufen", role: .destructive) { Task { await model.setDisplayLink(false) } }
+        } message: {
+            Text("Die Anzeige am Kühlschrank funktioniert dann nicht mehr.")
+        }
     }
 }

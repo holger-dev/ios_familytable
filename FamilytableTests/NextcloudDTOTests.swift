@@ -92,6 +92,21 @@ final class NextcloudDTOTests: XCTestCase {
         XCTAssertEqual(list.planSync?.pending, false)
     }
 
+    func testDisplayAndOnShoppingList() throws {
+        let family = try decode(NC.Family.self, """
+        {"id":1,"name":"F","isParent":true,"display":{"enabled":true,"url":"https://cloud.example.org/index.php/apps/familytable/display/abc"}}
+        """).detail
+        XCTAssertEqual(family.display?.enabled, true)
+        XCTAssertEqual(family.display?.url?.lastPathComponent, "abc")
+        let plan = try decode(NC.Plan.self, """
+        {"week":"2026-W50","voteDeadline":null,"canEdit":true,"days":[{"date":"2026-12-07","meals":[
+          {"index":0,"name":"Mittag","proposals":[],"decision":{"title":"Pfannkuchen","onShoppingList":false}}]}]}
+        """).model
+        XCTAssertEqual(plan.days.first?.meals.first?.decision?.onShoppingList, false)
+        let merged = try decode(NC.AcceptResponse.self, #"{"item":{"id":5,"name":"Milch","done":false,"status":"open"},"merged":true}"#)
+        XCTAssertEqual(merged.item?.id, 5)
+    }
+
     func testShoppingDayNextDate() throws {
         // Do, 03.12.2026 12:00 → nächster Samstag 10:00 ist der 05.12.
         var cal = Calendar(identifier: .gregorian)

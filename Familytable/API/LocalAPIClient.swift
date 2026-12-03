@@ -124,8 +124,12 @@ actor LocalAPIClient: FamilytableAPI {
         let days: [PlanDay] = (0..<7).map { offset in
             let date = DayFormat.isoDay.string(from: cal.date(byAdding: .day, value: offset, to: monday)!)
             let meals = fam.meals.map { slot in
-                PlanMeal(key: slot.key, label: slot.label,
-                         decision: db.decisions[key(familyId, date, slot.key)],
+                var decision = db.decisions[key(familyId, date, slot.key)]
+                if let d = decision, !ingredients(for: d.title).isEmpty {
+                    decision?.onShoppingList = db.synced?[key(familyId, date, slot.key)] == d.proposalId
+                }
+                return PlanMeal(key: slot.key, label: slot.label,
+                         decision: decision,
                          proposals: db.proposals[key(familyId, date, slot.key)] ?? [])
             }
             return PlanDay(date: date, meals: meals)

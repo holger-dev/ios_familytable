@@ -126,7 +126,12 @@ private struct MealSummaryRow: View {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 Text(decision.title).font(.body.weight(.semibold)).lineLimit(2)
                 Spacer(minLength: 4)
-                if decision.recipeId != nil || decision.recipeUrl != nil {
+                if let onList = decision.onShoppingList {
+                    Image(systemName: onList ? "cart.fill" : "cart.badge.plus")
+                        .foregroundStyle(onList ? Color.secondary : Color.accentColor)
+                        .font(.caption)
+                        .accessibilityLabel(onList ? "Zutaten stehen auf der Einkaufsliste" : "Zutaten noch nicht auf der Einkaufsliste")
+                } else if decision.recipeId != nil || decision.recipeUrl != nil {
                     Image(systemName: "book").foregroundStyle(.secondary).font(.caption)
                 }
             } else if let leader = meal.rankedProposals.first {

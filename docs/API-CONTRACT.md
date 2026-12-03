@@ -22,6 +22,9 @@ Abweichungen zwischen Server und App:
 | `POST …/shopping/sync` → `{added, removed, dishes}` | „Einkaufsliste aktualisieren“ im Wochenplan, Banner und Knopf in der Einkaufsliste |
 | `shoppingDay`, `nextShopping`; `PUT /families/{id}` `{shoppingWeekday, shoppingTime}` | Einkaufstag in den Einstellungen, Erinnerung vor dem Einkauf |
 | Artikel `fromPlan` / `decisionId`, `source` | Gabel-Symbol auf der Kachel |
+| `decision.onShoppingList` | Wagen-Symbol in der Wochenübersicht (orange = Zutaten fehlen noch) |
+| `accept` mit `merged: true` | vorhandener Artikel wird ersetzt statt doppelt angezeigt |
+| `display {enabled, url}`, `POST/DELETE …/display` | Einstellungen → Kühlschrank-Anzeige: Link erzeugen, teilen, kopieren, widerrufen (Eltern) |
 
 ## Offline
 

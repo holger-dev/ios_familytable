@@ -38,8 +38,15 @@ struct FamilyDetail: Codable, Identifiable, Hashable, Sendable {
     var shoppingDay: ShoppingDay? = nil
     /// Nächster Einkauf laut Einkaufstag
     var nextShopping: Date? = nil
+    /// Kühlschrank-Anzeige im Browser (Link nur für Eltern)
+    var display: DisplayLink? = nil
 
     var isParent: Bool { role == .parent }
+}
+
+struct DisplayLink: Codable, Hashable, Sendable {
+    var enabled: Bool
+    var url: URL?
 }
 
 struct ShoppingDay: Codable, Hashable, Sendable {
@@ -177,6 +184,8 @@ struct Decision: Codable, Hashable, Sendable {
     var recipeId: String?
     var recipeUrl: URL?
     var decidedBy: String?
+    /// Zutaten stehen auf der Einkaufsliste (nil: kein Rezept bzw. unbekannt)
+    var onShoppingList: Bool? = nil
 }
 
 struct NewProposal: Codable, Hashable, Sendable {
