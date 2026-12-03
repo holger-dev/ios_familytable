@@ -78,6 +78,7 @@ final class ShoppingStore {
     func forget(_ pick: QuickPick) {
         usage.forget(name: pick.name)
         OfflineCache.save(usage, name: "usage-\(familyId)")
+        Task { try? await api.forgetUsage(familyId: familyId, name: pick.name) }
     }
 
     private func remember(_ name: String, _ quantity: Double?, _ unit: String?) {
@@ -190,6 +191,11 @@ final class ShoppingStore {
             state.lastSync = Date()
             isOffline = false
             persist()
+            // Gedächtnis der Familie vom Server (falls vorhanden) dazunehmen
+            if let remote = try? await api.shoppingUsage(familyId: familyId), !remote.isEmpty {
+                usage.merge(remote)
+                OfflineCache.save(usage, name: "usage-\(familyId)")
+            }
         } catch let error as APIError where error.isTransient {
             isOffline = true
         } catch {

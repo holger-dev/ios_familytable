@@ -123,6 +123,15 @@ final class NextcloudAPIClient: FamilytableAPI, @unchecked Sendable {
         try await sendEmpty("PUT", "families/\(familyId)/shopping/deadline", body: Body(deadline: deadline))
     }
 
+    func shoppingUsage(familyId: Int) async throws -> [ItemUsage.Entry] {
+        let list: [NC.Usage] = try await get("families/\(familyId)/shopping/usage", query: ["limit": "500"])
+        return list.map(\.entry)
+    }
+
+    func forgetUsage(familyId: Int, name: String) async throws {
+        try await sendEmpty("POST", "families/\(familyId)/shopping/history/forget", body: ["name": name])
+    }
+
     // MARK: - HTTP
 
     static let decoder: JSONDecoder = {

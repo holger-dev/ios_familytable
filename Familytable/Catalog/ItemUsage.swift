@@ -26,6 +26,25 @@ struct ItemUsage: Codable, Hashable, Sendable {
         entries[key] = e
     }
 
+    /// Gedächtnis vom Server übernehmen: je Artikel gewinnt der höhere Zähler bzw. die jüngere Nutzung.
+    mutating func merge(_ remote: [Entry]) {
+        for r in remote {
+            let key = ItemCatalog.normalize(r.name)
+            guard !key.isEmpty else { continue }
+            if var local = entries[key] {
+                local.count = max(local.count, r.count)
+                if r.lastUsed > local.lastUsed {
+                    local.lastUsed = r.lastUsed
+                    local.name = r.name
+                    if r.quantity != nil { local.quantity = r.quantity; local.unit = r.unit }
+                }
+                entries[key] = local
+            } else {
+                entries[key] = r
+            }
+        }
+    }
+
     mutating func forget(name: String) {
         entries[ItemCatalog.normalize(name)] = nil
     }

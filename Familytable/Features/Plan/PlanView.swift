@@ -135,7 +135,7 @@ private struct MealSummaryRow: View {
             Text(meal.label)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 92, alignment: .leading)
+                .frame(width: 72, alignment: .leading)
                 .lineLimit(2)
 
             if let decision = meal.decision {
@@ -147,20 +147,22 @@ private struct MealSummaryRow: View {
                 }
             } else if let leader = meal.rankedProposals.first {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(leader.title).lineLimit(1)
+                    Text(leader.title).lineLimit(2)
                     HStack(spacing: 6) {
                         Label("\(leader.votes)", systemImage: leader.myVote ? "hand.thumbsup.fill" : "hand.thumbsup")
                         if meal.proposals.count > 1 {
-                            Text("+\(meal.proposals.count - 1) weitere")
+                            Text("+\(meal.proposals.count - 1)")
+                                .accessibilityLabel("\(meal.proposals.count - 1) weitere Vorschläge")
                         }
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
-                Text("Abstimmen")
-                    .font(.caption.weight(.semibold))
+                Image(systemName: "hand.raised")
+                    .font(.subheadline)
                     .foregroundStyle(Color.accentColor)
+                    .accessibilityLabel("Abstimmen")
             } else {
                 Text(canEdit ? "Noch offen" : "Nichts geplant").foregroundStyle(.tertiary)
                 Spacer(minLength: 4)
@@ -199,6 +201,9 @@ private struct MealSheet: View {
                     ProgressView()
                 }
             }
+            .listStyle(.insetGrouped)
+            .contentMargins(.top, 4, for: .scrollContent)
+            .listSectionSpacing(.compact)
             .navigationTitle("\(DayFormat.weekday(for: target.date)) · \(target.label)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

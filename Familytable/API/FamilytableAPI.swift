@@ -34,6 +34,15 @@ protocol FamilytableAPI: Sendable {
     func dismissSuggestion(familyId: Int, suggestionId: Int) async throws
     func acceptAllSuggestions(familyId: Int) async throws
     func setShoppingDeadline(familyId: Int, deadline: Date?) async throws
+
+    // Gedächtnis der Schnelleingabe (nur mit Server, lokal bleibt es auf dem Gerät)
+    func shoppingUsage(familyId: Int) async throws -> [ItemUsage.Entry]
+    func forgetUsage(familyId: Int, name: String) async throws
+}
+
+extension FamilytableAPI {
+    func shoppingUsage(familyId: Int) async throws -> [ItemUsage.Entry] { [] }
+    func forgetUsage(familyId: Int, name: String) async throws {}
 }
 
 enum APIError: LocalizedError, Equatable {

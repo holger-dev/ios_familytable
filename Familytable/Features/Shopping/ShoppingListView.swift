@@ -4,6 +4,7 @@ import SwiftUI
 /// Oben ein Eingabefeld: Beim Tippen erscheinen passende Artikel (Gelerntes zuerst), ein Tipp trägt ein.
 /// Auf eine Kachel der Liste tippen = gekauft. Lange drücken = bearbeiten, teilweise da, löschen.
 struct ShoppingListView: View {
+    @Environment(AppModel.self) private var model
     @Bindable var store: ShoppingStore
     let family: FamilyDetail
 
@@ -37,7 +38,7 @@ struct ShoppingListView: View {
                         if !store.doneItems.isEmpty { doneSection }
                     }
 
-                    if let last = store.lastSync, !isPicking {
+                    if let last = store.lastSync, !isPicking, model.mode == .nextcloud {
                         Text("Zuletzt abgeglichen: \(last.formatted(date: .omitted, time: .shortened))")
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
@@ -129,6 +130,7 @@ struct ShoppingListView: View {
         let (q, rest) = Quantity.parseLeading(query)
         let typed = (q == nil ? query : rest).trimmingCharacters(in: .whitespaces)
         let hasExact = picks.contains { $0.id == ItemCatalog.normalize(typed) }
+            || store.openItems.contains { ItemCatalog.normalize($0.name) == ItemCatalog.normalize(typed) }
         return VStack(alignment: .leading, spacing: 10) {
             Text(query.isEmpty ? (store.usage.entries.isEmpty ? "Oft gebraucht" : "Häufig bei euch") : "Vorschläge")
                 .font(.headline)
@@ -139,6 +141,12 @@ struct ShoppingListView: View {
                                  detail: q.map(\.formatted) ?? "neu", style: .newItem)
                     }
                     .buttonStyle(.plain)
+                }
+                ForEach(onListMatches(typed)) { item in
+                    ItemTile(name: item.name, emoji: item.icon ?? item.catalogItem?.emoji, category: item.category,
+                             detail: "steht drauf", style: .done)
+                        .opacity(0.8)
+                        .accessibilityHint("Steht schon auf der Einkaufsliste")
                 }
                 ForEach(picks) { pick in
                     Button {
@@ -164,6 +172,13 @@ struct ShoppingListView: View {
                     .lineLimit(3)
             }
         }
+    }
+
+    /// Offene Artikel, die zur Eingabe passen (damit klar ist, warum sie bei den Vorschlägen fehlen).
+    private func onListMatches(_ typed: String) -> [ShoppingItem] {
+        let q = ItemCatalog.normalize(typed)
+        guard !q.isEmpty else { return [] }
+        return store.openItems.filter { ItemCatalog.normalize($0.name).hasPrefix(q) }
     }
 
     // MARK: Liste
@@ -201,7 +216,7 @@ struct ShoppingListView: View {
                         Button {
                             store.toggle(item)
                         } label: {
-                            ItemTile(name: item.name, emoji: item.catalogItem?.emoji, category: item.category,
+                            ItemTile(name: item.name, emoji: item.icon ?? item.catalogItem?.emoji, category: item.category,
                                      detail: detail?.text, detailHighlighted: detail?.highlighted ?? false,
                                      style: .open, isPending: item.id < 0)
                         }
@@ -253,7 +268,7 @@ struct ShoppingListView: View {
                         Button {
                             store.toggle(item)
                         } label: {
-                            ItemTile(name: item.name, emoji: item.catalogItem?.emoji, category: item.category,
+                            ItemTile(name: item.name, emoji: item.icon ?? item.catalogItem?.emoji, category: item.category,
                                      detail: item.amount?.formatted, style: .done, isPending: item.id < 0)
                         }
                         .buttonStyle(.plain)
@@ -329,23 +344,31 @@ struct ShoppingListView: View {
                         if let recipe = s.recipeTitle {
                             Text(recipe).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
-                        GlassGroup {
-                            HStack(spacing: 6) {
-                                Button("Brauchen wir") { store.accept(s) }
-                                    .glassProminentButton()
-                                if s.quantity != nil {
-                                    Button("Teilweise") { partial = PartialTarget(source: .suggestion(s)) }
-                                        .glassButton()
-                                }
-                                Button("Haben wir") { store.dismiss(s) }
-                                    .glassButton()
-                            }
-                            .controlSize(.small)
-                            .disabled(!canAdd)
-                        }
-                        .padding(.top, 4)
                     }
+                    Spacer(minLength: 0)
                 }
+                GlassGroup {
+                    HStack(spacing: 6) {
+                        Button { store.accept(s) } label: {
+                            Text("Brauchen wir").lineLimit(1).frame(maxWidth: .infinity)
+                        }
+                        .glassProminentButton()
+                        if s.quantity != nil {
+                            Button { partial = PartialTarget(source: .suggestion(s)) } label: {
+                                Text("Teilweise").lineLimit(1).frame(maxWidth: .infinity)
+                            }
+                            .glassButton()
+                        }
+                        Button { store.dismiss(s) } label: {
+                            Text("Haben wir").lineLimit(1).frame(maxWidth: .infinity)
+                        }
+                        .glassButton()
+                    }
+                    .controlSize(.small)
+                    .font(.footnote.weight(.semibold))
+                    .disabled(!canAdd)
+                }
+                .padding(.bottom, 4)
             }
         }
         .padding(16)

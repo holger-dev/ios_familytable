@@ -124,10 +124,12 @@ enum NC {
         let createdBy: String?
         let createdAt: Date?
         let doneAt: Date?
+        let icon: String?
 
         var item: ShoppingItem {
             ShoppingItem(id: id, name: name, quantity: quantity, unit: unit, haveQuantity: haveQuantity,
-                         note: note, done: done, createdBy: createdBy, updatedAt: doneAt ?? createdAt)
+                         note: note, done: done, createdBy: createdBy, updatedAt: doneAt ?? createdAt,
+                         icon: (icon?.isEmpty ?? true) ? nil : icon)
         }
 
         var suggestion: IngredientSuggestion {
@@ -144,6 +146,19 @@ enum NC {
 
         var model: ShoppingList {
             ShoppingList(deadline: deadline, locked: !canAdd, items: items.map(\.item), suggestions: suggestions.map(\.suggestion))
+        }
+    }
+
+    /// GET /shopping/usage
+    struct Usage: Decodable {
+        let name: String
+        let count: Int
+        let lastUsed: Date?
+        let quantity: Double?
+        let unit: String?
+
+        var entry: ItemUsage.Entry {
+            ItemUsage.Entry(name: name, count: count, lastUsed: lastUsed ?? .distantPast, quantity: quantity, unit: unit)
         }
     }
 

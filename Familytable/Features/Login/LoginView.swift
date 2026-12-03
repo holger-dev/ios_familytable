@@ -76,7 +76,7 @@ struct LoginView: View {
 
                     Button("Demo ansehen") { model.startDemo() }
                         .font(.subheadline)
-                        .padding(.bottom, 24)
+                        .padding(.bottom, 48)
                 }
                 .padding(.horizontal, 20)
                 .frame(maxWidth: 560)

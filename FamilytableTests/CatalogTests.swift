@@ -46,6 +46,16 @@ final class CatalogTests: XCTestCase {
         XCTAssertFalse(without.contains { $0.name == "Milch" })
     }
 
+    func testMergeRemoteUsage() {
+        var usage = ItemUsage()
+        usage.record(name: "Milch", quantity: 1, unit: "l", at: Date().addingTimeInterval(-86_400))
+        usage.merge([ItemUsage.Entry(name: "Milch", count: 7, lastUsed: Date(), quantity: 2, unit: "l"),
+                     ItemUsage.Entry(name: "Kaffee", count: 3, lastUsed: Date(), quantity: nil, unit: nil)])
+        XCTAssertEqual(usage.entries["milch"]?.count, 7)
+        XCTAssertEqual(usage.entries["milch"]?.quantity, 2)
+        XCTAssertNotNil(usage.entries["kaffee"])
+    }
+
     func testPicksTakeTypedQuantity() {
         let picks = QuickPicker.picks(for: "3 Bananen", usage: ItemUsage())
         XCTAssertEqual(picks.first?.name, "Bananen")

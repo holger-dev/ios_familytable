@@ -138,6 +138,8 @@ struct ShoppingItem: Codable, Identifiable, Hashable, Sendable {
     var done: Bool
     var createdBy: String?
     var updatedAt: Date?
+    /// Symbol vom Server (Emoji), sonst aus dem eingebauten Katalog
+    var icon: String? = nil
 
     var amount: Quantity? {
         guard let quantity else { return nil }
