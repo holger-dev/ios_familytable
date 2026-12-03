@@ -11,8 +11,6 @@ struct FamilySummary: Codable, Identifiable, Hashable, Sendable {
     let id: Int
     var name: String
     var role: FamilyRole
-    /// Hat die Familie angelegt: immer Mitglied und Elternteil
-    var isOwner: Bool? = nil
 }
 
 /// Nextcloud-Konto aus der Suche „Mitglied hinzufügen“
@@ -27,6 +25,8 @@ struct FamilyMember: Codable, Identifiable, Hashable, Sendable {
     let userId: String
     var displayName: String
     var role: FamilyRole
+    /// Hat die Familie angelegt: immer Mitglied und Elternteil
+    var isOwner: Bool? = nil
 }
 
 struct MealSlot: Codable, Identifiable, Hashable, Sendable {
