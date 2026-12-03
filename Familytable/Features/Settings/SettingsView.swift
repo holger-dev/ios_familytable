@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -41,8 +40,14 @@ struct SettingsView: View {
                     ShoppingDaySection(family: family)
                 }
 
-                if let family = model.family, family.isParent, model.mode == .nextcloud {
-                    DisplayLinkSection(family: family)
+                Section {
+                    NavigationLink {
+                        KioskSettingsView()
+                    } label: {
+                        Label("Anzeigemodus (Kühlschrank)", systemImage: "rectangle.on.rectangle")
+                    }
+                } footer: {
+                    Text("Macht ein iPad oder iPhone zur Anzeige am Kühlschrank: Wochenplan, Abstimmungen und Einkaufsliste im Vollbild.")
                 }
 
                 if let family = model.family, !model.isLocal {
@@ -227,69 +232,6 @@ private struct ShoppingDaySection: View {
     }
 }
 
-/// Link für ein Tablet am Kühlschrank: zeigt Wochenplan und Einkaufsliste im Browser, ohne Anmeldung.
-private struct DisplayLinkSection: View {
-    @Environment(AppModel.self) private var model
-    let family: FamilyDetail
-    @State private var confirmRevoke = false
-    @State private var copied = false
-    @State private var editingPin = false
-    @State private var pinText = ""
-
-    private var pinValid: Bool { (4...8).contains(pinText.count) && pinText.allSatisfy { $0.isASCII && $0.isNumber } }
-
-    private var link: URL? { family.display?.enabled == true ? family.display?.url : nil }
-
-    var body: some View {
-        Section {
-            if let link {
-                ShareLink(item: link) { Label("Link teilen", systemImage: "square.and.arrow.up") }
-                Button {
-                    UIPasteboard.general.url = link
-                    copied = true
-                } label: {
-                    Label(copied ? "Kopiert" : "Link kopieren", systemImage: copied ? "checkmark" : "doc.on.doc")
-                }
-                Toggle("Nur anzeigen (kein Abhaken)", isOn: Binding(
-                    get: { family.display?.readonly ?? false },
-                    set: { v in Task { await model.updateDisplay(pin: nil, readonly: v) } }))
-                if family.display?.hasPin == true {
-                    LabeledContent("PIN", value: "gesetzt")
-                    Button("PIN ändern") { pinText = ""; editingPin = true }
-                    Button("PIN entfernen") { Task { await model.updateDisplay(pin: "", readonly: nil) } }
-                } else {
-                    Button("PIN festlegen") { pinText = ""; editingPin = true }
-                }
-                Button("Neuen Link erzeugen") { Task { await model.setDisplayLink(true) } }
-                Button("Link widerrufen", role: .destructive) { confirmRevoke = true }
-            } else {
-                Button {
-                    Task { await model.setDisplayLink(true) }
-                } label: {
-                    Label("Link erzeugen", systemImage: "link.badge.plus")
-                }
-            }
-        } header: {
-            Text("Kühlschrank-Anzeige")
-        } footer: {
-            Text("Öffne den Link auf einem Tablet am Kühlschrank: Es zeigt Wochenplan und Einkaufsliste, ohne Anmeldung. Wer den Link hat, kann mitlesen. Mit PIN fragt die Anzeige einmal danach. Ein neuer Link macht den alten ungültig.")
-        }
-        .alert("PIN für die Anzeige", isPresented: $editingPin) {
-            TextField("4 bis 8 Ziffern", text: $pinText).keyboardType(.numberPad)
-            Button("Sichern") { Task { await model.updateDisplay(pin: pinText, readonly: nil) } }
-                .disabled(!pinValid)
-            Button("Abbrechen", role: .cancel) {}
-        } message: {
-            Text("Die Anzeige am Kühlschrank fragt einmal nach dieser PIN.")
-        }
-        .confirmationDialog("Link widerrufen?", isPresented: $confirmRevoke, titleVisibility: .visible) {
-            Button("Widerrufen", role: .destructive) { Task { await model.setDisplayLink(false) } }
-        } message: {
-            Text("Die Anzeige am Kühlschrank funktioniert dann nicht mehr.")
-        }
-    }
-}
-
 /// Mitglieder der Familie. Eltern fügen Nextcloud-Konten hinzu, entfernen sie und vergeben die Elternrolle.
 private struct MembersSection: View {
     @Environment(AppModel.self) private var model
@@ -392,7 +334,7 @@ private struct MembersSection: View {
             }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("Bis zu 32 Zeichen, Emojis erlaubt. Erscheint in der App und auf der Kühlschrank-Anzeige.")
+            Text("Bis zu 32 Zeichen, Emojis erlaubt. Erscheint in der App und im Anzeigemodus.")
         }
         .confirmationDialog("\(removing?.displayName ?? "") entfernen?",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),

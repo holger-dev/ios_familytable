@@ -3,10 +3,14 @@ import SwiftUI
 struct MainView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("selectedTab") private var tab = 0
+    @AppStorage(KioskKey.active) private var kioskActive = false
 
     var body: some View {
         Group {
-            if let family = model.family, let plan = model.plan, let shopping = model.shopping {
+            if let family = model.family, let plan = model.plan, let shopping = model.shopping, kioskActive {
+                KioskView(family: family, plan: plan, shopping: shopping)
+                    .id(family.id)
+            } else if let family = model.family, let plan = model.plan, let shopping = model.shopping {
                 TabView(selection: $tab) {
                     PlanView(store: plan, family: family)
                         .tabItem { Label("Wochenplan", systemImage: "calendar") }

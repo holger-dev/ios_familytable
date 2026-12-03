@@ -168,7 +168,7 @@ private struct MealSummaryRow: View {
 }
 
 /// Vorschläge, Abstimmung und Festlegen für eine Mahlzeit.
-private struct MealSheet: View {
+struct MealSheet: View {
     @Environment(\.dismiss) private var dismiss
     let store: PlanStore
     let family: FamilyDetail

@@ -92,12 +92,7 @@ final class NextcloudDTOTests: XCTestCase {
         XCTAssertEqual(list.planSync?.pending, false)
     }
 
-    func testDisplayAndOnShoppingList() throws {
-        let family = try decode(NC.Family.self, """
-        {"id":1,"name":"F","isParent":true,"display":{"enabled":true,"url":"https://cloud.example.org/index.php/apps/familytable/display/abc"}}
-        """).detail
-        XCTAssertEqual(family.display?.enabled, true)
-        XCTAssertEqual(family.display?.url?.lastPathComponent, "abc")
+    func testOnShoppingListAndMerged() throws {
         let plan = try decode(NC.Plan.self, """
         {"week":"2026-W50","voteDeadline":null,"canEdit":true,"days":[{"date":"2026-12-07","meals":[
           {"index":0,"name":"Mittag","proposals":[],"decision":{"title":"Pfannkuchen","onShoppingList":false}}]}]}
@@ -119,7 +114,6 @@ final class NextcloudDTOTests: XCTestCase {
         {"id":2,"name":"G","isParent":true,"display":{"enabled":true,"hasPin":true,"readonly":false,"url":null},
          "members":[{"uid":"ben","displayName":"Ben","isParent":false,"nickname":"🦊 Fuchs"}]}
         """).detail
-        XCTAssertEqual(g.display?.hasPin, true)
         XCTAssertEqual(g.members.first?.shownName, "🦊 Fuchs (Ben)")
         let users = try decode([UserMatch].self, #"[{"uid":"oma","displayName":"Oma Gerda"}]"#)
         XCTAssertEqual(users.first?.displayName, "Oma Gerda")

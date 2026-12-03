@@ -25,6 +25,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Familytable
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO   # nur HTTPS des Systems
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.food-and-drink
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Damit nur Eltern den Anzeigemodus verlassen können."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"

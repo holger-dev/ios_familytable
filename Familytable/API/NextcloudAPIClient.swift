@@ -26,20 +26,6 @@ final class NextcloudAPIClient: FamilytableAPI, @unchecked Sendable {
         return f.detail
     }
 
-    func updateDisplay(familyId: Int, pin: String?, readonly: Bool?) async throws -> DisplayLink {
-        struct Body: Encodable {
-            let pin: String?
-            let readonly: Bool?
-            enum CodingKeys: String, CodingKey { case pin, readonly }
-            func encode(to encoder: Encoder) throws {
-                var c = encoder.container(keyedBy: CodingKeys.self)
-                if let pin { try c.encode(pin.isEmpty ? nil : pin, forKey: .pin) }   // "" → null entfernt die PIN
-                try c.encodeIfPresent(readonly, forKey: .readonly)
-            }
-        }
-        return try await send("PUT", "families/\(familyId)/display", body: Body(pin: pin, readonly: readonly))
-    }
-
     func setNickname(familyId: Int, uid: String, nickname: String?) async throws {
         struct Body: Encodable {
             let nickname: String?
@@ -208,11 +194,6 @@ final class NextcloudAPIClient: FamilytableAPI, @unchecked Sendable {
             }
         }
         try await sendEmpty("PUT", "families/\(familyId)", body: Body(weekday: day?.weekday, time: day?.time))
-    }
-
-    func setDisplayLink(familyId: Int, enabled: Bool) async throws -> DisplayLink {
-        let r = try await perform(request(enabled ? "POST" : "DELETE", "families/\(familyId)/display", body: Optional<Empty>.none))
-        return try decode(r)
     }
 
     func shoppingUsage(familyId: Int) async throws -> [ItemUsage.Entry] {

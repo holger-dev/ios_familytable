@@ -15,7 +15,6 @@ enum NC {
         let members: [Member]?
         let shoppingDay: ShoppingDay?
         let nextShopping: Date?
-        let display: DisplayLink?
         let groupId: String?
 
         struct Member: Decodable {
@@ -39,7 +38,7 @@ enum NC {
                 },
                 meals: (meals ?? []).enumerated().map { MealSlot(key: String($0.offset), label: $0.element) },
                 timezone: timezone, shoppingDay: shoppingDay, nextShopping: nextShopping,
-                display: display, groupId: groupId)
+                groupId: groupId)
         }
     }
 

@@ -54,21 +54,10 @@ struct FamilyDetail: Codable, Identifiable, Hashable, Sendable {
     var shoppingDay: ShoppingDay? = nil
     /// Nächster Einkauf laut Einkaufstag
     var nextShopping: Date? = nil
-    /// Kühlschrank-Anzeige im Browser (Link nur für Eltern)
-    var display: DisplayLink? = nil
     /// Verknüpfte Nextcloud-Gruppe (optional)
     var groupId: String? = nil
 
     var isParent: Bool { role == .parent }
-}
-
-struct DisplayLink: Codable, Hashable, Sendable {
-    var enabled: Bool
-    var url: URL?
-    /// Anzeige ist mit einer PIN geschützt
-    var hasPin: Bool? = nil
-    /// Anzeige nur zum Lesen (kein Abhaken am Kühlschrank)
-    var readonly: Bool? = nil
 }
 
 struct ShoppingDay: Codable, Hashable, Sendable {

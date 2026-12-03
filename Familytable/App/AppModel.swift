@@ -96,6 +96,7 @@ final class AppModel {
         ReminderScheduler.removeAll()
         UserDefaults.standard.removeObject(forKey: Self.selectedFamilyKey)
         UserDefaults.standard.removeObject(forKey: Self.modeKey)
+        UserDefaults.standard.set(false, forKey: KioskKey.active)
         api = nil
         credentials = nil
         mode = nil
@@ -142,26 +143,6 @@ final class AppModel {
             await updateReminders()
         } catch {
             errorMessage = error.localizedDescription
-        }
-    }
-
-    /// Link für die Kühlschrank-Anzeige erzeugen oder widerrufen (Eltern).
-    func setDisplayLink(_ enabled: Bool) async {
-        guard let api, let id = family?.id else { return }
-        do {
-            let link = try await api.setDisplayLink(familyId: id, enabled: enabled)
-            family?.display = link
-            await select(id)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    /// PIN ("" entfernt) und „nur anzeigen“ der Kühlschrank-Anzeige.
-    func updateDisplay(pin: String?, readonly: Bool?) async {
-        await changeFamily { api, id in
-            let link = try await api.updateDisplay(familyId: id, pin: pin, readonly: readonly)
-            await MainActor.run { self.family?.display = link }
         }
     }
 
