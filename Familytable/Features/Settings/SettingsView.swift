@@ -340,6 +340,7 @@ private struct MembersSection: View {
         } footer: {
             Text(canManage
                  ? "Du kannst jedes Konto dieser Nextcloud hinzufügen. Eltern legen fest, verwalten Mitglieder und dürfen auch nach dem Stichtag noch ändern."
+                 : model.isDemo ? "In der Demo nur zum Ansehen. Mit Nextcloud verwalten Eltern hier die Mitglieder."
                  : "Mitglieder und Eltern verwalten die Eltern der Familie.")
         }
         .sheet(isPresented: $adding) { AddMemberSheet() }
