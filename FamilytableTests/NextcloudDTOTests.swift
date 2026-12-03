@@ -84,7 +84,7 @@ final class NextcloudDTOTests: XCTestCase {
         let data = try JSONEncoder().encode(NCItemPatch(draft: draft, isCreate: true))
         let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         XCTAssertEqual(obj?["parse"] as? Bool, false)
-        XCTAssertNil(obj?["clientId"])
+        XCTAssertEqual(obj?["clientId"] as? String, "x")
         XCTAssertNil(obj?["note"])
     }
 }

@@ -159,7 +159,7 @@ struct NCItemPatch: Encodable {
     let draft: ShoppingItemDraft
     var isCreate = false
 
-    private enum Keys: String, CodingKey { case name, quantity, unit, haveQuantity, note, done, parse }
+    private enum Keys: String, CodingKey { case name, quantity, unit, haveQuantity, note, done, parse, clientId }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: Keys.self)
@@ -171,6 +171,8 @@ struct NCItemPatch: Encodable {
         if let v = draft.done { try c.encode(v, forKey: .done) }
         // Die App hat „1 l Milch“ schon zerlegt
         if isCreate && draft.quantity != nil { try c.encode(false, forKey: .parse) }
+        // Gegen doppelte Artikel, wenn die Offline-Warteschlange eine Anlage wiederholt
+        if isCreate, let id = draft.clientId { try c.encode(String(id.prefix(64)), forKey: .clientId) }
     }
 
     private func encodeNumber(_ v: Double?, _ key: Keys, _ c: inout KeyedEncodingContainer<Keys>) throws {

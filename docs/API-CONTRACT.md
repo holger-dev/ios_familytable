@@ -1,6 +1,6 @@
 # Schnittstelle zur Nextcloud-App
 
-Verbindlich ist [`nc_familytable/docs/API.md`](https://github.com/holger-dev/nc_familytable/blob/feat/app-0.2/docs/API.md)
+Verbindlich ist [`nc_familytable/docs/API.md`](https://github.com/holger-dev/nc_familytable/blob/main/docs/API.md)
 (API v1, Basis `{server}/index.php/apps/familytable/api/v1`, Basic Auth mit App-Passwort, Header `OCS-APIREQUEST: true`).
 
 Die App übersetzt die Antworten in `Familytable/API/NextcloudDTOs.swift` in ihre eigenen Modelle.
@@ -24,6 +24,5 @@ Die App speichert Einkaufsliste und eine Warteschlange von Änderungen lokal und
 ursprünglichen Reihenfolge, sobald der Server erreichbar ist (`Familytable/Services/ShoppingOffline.swift`).
 Neue Artikel tragen bis zur Antwort eine negative, vorläufige ID.
 
-Offener Wunsch an den Server: Bei `POST …/shopping/items` ein optionales Feld `clientId` (UUID) annehmen und bei
-Wiederholung derselben `clientId` den vorhandenen Artikel zurückgeben. Dann entstehen auch bei einer abgebrochenen
-Verbindung keine doppelten Artikel. Die App schickt das Feld derzeit nicht mit.
+Bei `POST …/shopping/items` schickt die App eine `clientId` (UUID) mit. Wiederholt die Warteschlange eine Anlage,
+gibt der Server den vorhandenen Artikel zurück, statt einen doppelten anzulegen.
