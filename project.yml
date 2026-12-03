@@ -1,0 +1,60 @@
+# Xcode-Projekt wird aus dieser Datei erzeugt: `xcodegen generate`
+# (Installation: `brew install xcodegen`). Die .xcodeproj-Datei liegt nicht im Repo.
+name: Familientisch
+options:
+  bundleIdPrefix: dev.heidkamp
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  developmentLanguage: de
+targets:
+  Familientisch:
+    type: application
+    platform: iOS
+    sources:
+      - path: Familientisch
+    settings:
+      base:
+        PRODUCT_NAME: Familientisch
+        PRODUCT_BUNDLE_IDENTIFIER: familientisch.heidkamp.dev   # muss zur App in App Store Connect passen
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Familientisch
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO   # nur HTTPS des Systems
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.food-and-drink
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        DEVELOPMENT_TEAM: STPC9PGU2D
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_STRICT_CONCURRENCY: minimal
+  FamilientischTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: FamilientischTests
+    dependencies:
+      - target: Familientisch
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        DEVELOPMENT_TEAM: STPC9PGU2D
+schemes:
+  Familientisch:
+    build:
+      targets:
+        Familientisch: all
+        FamilientischTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - FamilientischTests

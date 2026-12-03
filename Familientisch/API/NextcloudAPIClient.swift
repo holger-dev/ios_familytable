@@ -1,0 +1,226 @@
+import Foundation
+
+/// Spricht mit der Nextcloud-App „familientisch“ über /index.php/apps/familientisch/api/v1.
+/// Anmeldung per Basic Auth mit App-Passwort, `OCS-APIREQUEST: true` umgeht die CSRF-Prüfung.
+final class NextcloudAPIClient: FamilientischAPI, @unchecked Sendable {
+    let credentials: Credentials
+    private let session: URLSession
+    private let base: URL
+
+    init(credentials: Credentials, session: URLSession = .shared) {
+        self.credentials = credentials
+        self.session = session
+        self.base = credentials.server.appendingPathComponent("index.php/apps/familientisch/api/v1")
+    }
+
+    // MARK: Familie
+
+    func families() async throws -> [FamilySummary] {
+        try await get("families")
+    }
+
+    func family(_ familyId: Int) async throws -> FamilyDetail {
+        try await get("families/\(familyId)")
+    }
+
+    // MARK: Wochenplan
+
+    func plan(familyId: Int, week: ISOWeek) async throws -> WeekPlan {
+        try await get("families/\(familyId)/plan", query: ["week": week.description])
+    }
+
+    func addProposal(familyId: Int, _ proposal: NewProposal) async throws -> Proposal {
+        try await send("POST", "families/\(familyId)/proposals", body: proposal)
+    }
+
+    func deleteProposal(familyId: Int, proposalId: Int) async throws {
+        try await sendEmpty("DELETE", "families/\(familyId)/proposals/\(proposalId)")
+    }
+
+    func vote(familyId: Int, proposalId: Int) async throws {
+        try await sendEmpty("POST", "families/\(familyId)/proposals/\(proposalId)/vote")
+    }
+
+    func unvote(familyId: Int, proposalId: Int) async throws {
+        try await sendEmpty("DELETE", "families/\(familyId)/proposals/\(proposalId)/vote")
+    }
+
+    func decide(familyId: Int, date: String, meal: String, proposalId: Int) async throws {
+        struct Body: Encodable { let date: String; let meal: String; let proposalId: Int }
+        try await sendEmpty("POST", "families/\(familyId)/decisions", body: Body(date: date, meal: meal, proposalId: proposalId))
+    }
+
+    func undecide(familyId: Int, date: String, meal: String) async throws {
+        try await sendEmpty("DELETE", "families/\(familyId)/decisions", query: ["date": date, "meal": meal])
+    }
+
+    func searchRecipes(familyId: Int, query: String) async throws -> [Recipe] {
+        try await get("families/\(familyId)/cookbook/search", query: ["q": query])
+    }
+
+    // MARK: Einkaufsliste
+
+    func shoppingList(familyId: Int) async throws -> ShoppingList {
+        try await get("families/\(familyId)/shopping")
+    }
+
+    func addItem(familyId: Int, _ draft: ShoppingItemDraft) async throws -> ShoppingItem {
+        try await send("POST", "families/\(familyId)/shopping/items", body: draft)
+    }
+
+    func updateItem(familyId: Int, itemId: Int, _ draft: ShoppingItemDraft) async throws -> ShoppingItem {
+        try await send("PATCH", "families/\(familyId)/shopping/items/\(itemId)", body: draft)
+    }
+
+    func deleteItem(familyId: Int, itemId: Int) async throws {
+        try await sendEmpty("DELETE", "families/\(familyId)/shopping/items/\(itemId)")
+    }
+
+    func clearDone(familyId: Int) async throws {
+        try await sendEmpty("POST", "families/\(familyId)/shopping/clear-done")
+    }
+
+    func acceptSuggestion(familyId: Int, suggestionId: Int, haveQuantity: Double?) async throws -> ShoppingItem {
+        struct Body: Encodable { let haveQuantity: Double? }
+        return try await send("POST", "families/\(familyId)/shopping/suggestions/\(suggestionId)/accept",
+                              body: Body(haveQuantity: haveQuantity))
+    }
+
+    func dismissSuggestion(familyId: Int, suggestionId: Int) async throws {
+        try await sendEmpty("POST", "families/\(familyId)/shopping/suggestions/\(suggestionId)/dismiss")
+    }
+
+    func acceptAllSuggestions(familyId: Int) async throws {
+        try await sendEmpty("POST", "families/\(familyId)/shopping/suggestions/accept-all")
+    }
+
+    func setShoppingDeadline(familyId: Int, deadline: Date?) async throws {
+        struct Body: Encodable { let deadline: Date?
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(deadline, forKey: .deadline) // null explizit senden
+            }
+            enum CodingKeys: String, CodingKey { case deadline }
+        }
+        try await sendEmpty("PUT", "families/\(familyId)/shopping/deadline", body: Body(deadline: deadline))
+    }
+
+    // MARK: - HTTP
+
+    static let decoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .custom { decoder in
+            let c = try decoder.singleValueContainer()
+            if let seconds = try? c.decode(Double.self) {
+                return Date(timeIntervalSince1970: seconds)
+            }
+            let text = try c.decode(String.self)
+            if let date = ISO8601.withFraction.date(from: text) ?? ISO8601.plain.date(from: text) {
+                return date
+            }
+            throw DecodingError.dataCorruptedError(in: c, debugDescription: "Ungültiges Datum: \(text)")
+        }
+        return d
+    }()
+
+    static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .custom { date, encoder in
+            var c = encoder.singleValueContainer()
+            try c.encode(ISO8601.plain.string(from: date))
+        }
+        return e
+    }()
+
+    private enum ISO8601 {
+        static let plain: ISO8601DateFormatter = {
+            let f = ISO8601DateFormatter()
+            f.formatOptions = [.withInternetDateTime]
+            return f
+        }()
+        static let withFraction: ISO8601DateFormatter = {
+            let f = ISO8601DateFormatter()
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return f
+        }()
+    }
+
+    private struct Empty: Encodable {}
+    private struct ErrorBody: Decodable { let message: String? }
+
+    private func get<T: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> T {
+        let data = try await perform(request("GET", path, query: query, body: Optional<Empty>.none))
+        return try decode(data)
+    }
+
+    private func send<B: Encodable, T: Decodable>(_ method: String, _ path: String, body: B) async throws -> T {
+        let data = try await perform(request(method, path, body: body))
+        return try decode(data)
+    }
+
+    private func sendEmpty(_ method: String, _ path: String, query: [String: String] = [:]) async throws {
+        _ = try await perform(request(method, path, query: query, body: Optional<Empty>.none))
+    }
+
+    private func sendEmpty<B: Encodable>(_ method: String, _ path: String, body: B) async throws {
+        _ = try await perform(request(method, path, body: body))
+    }
+
+    private func decode<T: Decodable>(_ data: Data) throws -> T {
+        do {
+            return try Self.decoder.decode(T.self, from: data)
+        } catch {
+            #if DEBUG
+            print("Decoding \(T.self) fehlgeschlagen: \(error)\n\(String(decoding: data, as: UTF8.self).prefix(800))")
+            #endif
+            throw APIError.invalidResponse
+        }
+    }
+
+    private func request<B: Encodable>(_ method: String, _ path: String, query: [String: String] = [:], body: B?) throws -> URLRequest {
+        var comps = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
+        if !query.isEmpty {
+            comps.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        }
+        var request = URLRequest(url: comps.url!)
+        request.httpMethod = method
+        request.timeoutInterval = 20
+        request.setValue(credentials.basicAuthHeader, forHTTPHeaderField: "Authorization")
+        request.setValue("true", forHTTPHeaderField: "OCS-APIREQUEST")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(LoginFlow.userAgent, forHTTPHeaderField: "User-Agent")
+        if let body {
+            request.httpBody = try Self.encoder.encode(body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return request
+    }
+
+    private func perform(_ request: URLRequest) async throws -> Data {
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch let error as URLError {
+            switch error.code {
+            case .notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost,
+                 .cannotFindHost, .timedOut, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff:
+                throw APIError.offline
+            default:
+                throw error
+            }
+        }
+        guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
+        let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.message
+        switch http.statusCode {
+        case 200..<300: return data.isEmpty ? Data("{}".utf8) : data
+        case 401: throw APIError.unauthorized
+        case 403: throw APIError.forbidden(message)
+        case 404:
+            // HTML-404 heißt meist: App nicht installiert
+            let isJSON = (http.value(forHTTPHeaderField: "Content-Type") ?? "").contains("json")
+            throw isJSON ? APIError.notFound : APIError.appMissing
+        default: throw APIError.server(status: http.statusCode, message: message)
+        }
+    }
+}

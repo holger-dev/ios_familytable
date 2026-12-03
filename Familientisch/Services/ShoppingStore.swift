@@ -1,0 +1,190 @@
+import Foundation
+import Observation
+
+/// Einkaufsliste einer Familie. Funktioniert auch ohne Netz: Änderungen werden sofort angezeigt,
+/// lokal gespeichert und übertragen, sobald der Server wieder erreichbar ist.
+@MainActor
+@Observable
+final class ShoppingStore {
+    let familyId: Int
+    private let api: FamilientischAPI
+    private var state: OfflineShoppingState
+    private var syncTask: Task<Void, Never>?
+
+    private(set) var isSyncing = false
+    private(set) var isOffline = false
+    var errorMessage: String?
+
+    init(familyId: Int, api: FamilientischAPI) {
+        self.familyId = familyId
+        self.api = api
+        self.state = OfflineCache.load(OfflineShoppingState.self, name: "shopping-\(familyId)") ?? OfflineShoppingState()
+    }
+
+    // MARK: Anzeige
+
+    var list: ShoppingList { state.visible }
+    var openItems: [ShoppingItem] { list.items.filter { !$0.done } }
+    var doneItems: [ShoppingItem] { list.items.filter(\.done) }
+    var suggestions: [IngredientSuggestion] { list.suggestions }
+    var pendingCount: Int { state.pending.count }
+    var lastSync: Date? { state.lastSync }
+    /// Zähler am Tab: offene Artikel und Vorschläge.
+    var badgeCount: Int { openItems.count + suggestions.count }
+
+    // MARK: Änderungen
+
+    func add(name: String, quantity: Double?, unit: String?, note: String?) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let draft = ShoppingItemDraft(name: trimmed, quantity: quantity, unit: unit, haveQuantity: nil,
+                                      note: note, done: nil, clientId: UUID().uuidString)
+        perform(.create(tempId: state.makeTempId(), draft: draft))
+    }
+
+    /// Text wie „1 l Milch“ oder „500 g Mehl“ zerlegen und eintragen.
+    func addParsing(_ text: String) {
+        let (q, rest) = Quantity.parseLeading(text)
+        let name = rest.isEmpty ? text : rest
+        add(name: name, quantity: q?.value, unit: q?.unit, note: nil)
+    }
+
+    func update(_ item: ShoppingItem, _ draft: ShoppingItemDraft) {
+        perform(.update(itemId: item.id, draft: draft))
+    }
+
+    func toggle(_ item: ShoppingItem) {
+        update(item, ShoppingItemDraft(done: !item.done))
+    }
+
+    /// Teilmenge vorhanden, z. B. 0,5 l von 1 l. Ist alles da, wird der Artikel abgehakt.
+    func setHave(_ item: ShoppingItem, _ have: Double) {
+        var draft = ShoppingItemDraft(haveQuantity: max(0, have))
+        if let q = item.quantity, have >= q { draft.done = true }
+        update(item, draft)
+    }
+
+    func delete(_ item: ShoppingItem) {
+        perform(.delete(itemId: item.id))
+    }
+
+    func clearDone() {
+        perform(.clearDone)
+    }
+
+    func accept(_ suggestion: IngredientSuggestion, have: Double? = nil) {
+        perform(.acceptSuggestion(suggestionId: suggestion.id, tempId: state.makeTempId(), haveQuantity: have))
+    }
+
+    func dismiss(_ suggestion: IngredientSuggestion) {
+        perform(.dismissSuggestion(suggestionId: suggestion.id))
+    }
+
+    func acceptAll() {
+        for s in suggestions { accept(s) }
+    }
+
+    func setDeadline(_ date: Date?) async {
+        do {
+            try await api.setShoppingDeadline(familyId: familyId, deadline: date)
+            state.server.deadline = date
+            persist()
+            await sync()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func perform(_ op: PendingShoppingOp) {
+        state.enqueue(op)
+        persist()
+        scheduleSync()
+    }
+
+    // MARK: Abgleich
+
+    private func persist() {
+        OfflineCache.save(state, name: "shopping-\(familyId)")
+    }
+
+    func scheduleSync() {
+        syncTask?.cancel()
+        syncTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.sync()
+        }
+    }
+
+    /// Erst offene Änderungen senden, dann den Stand vom Server holen.
+    func sync() async {
+        guard !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+
+        while let op = state.pending.first {
+            do {
+                try await send(op)
+                state.pending.removeFirst()
+                persist()
+            } catch let error as APIError where error.isTransient {
+                isOffline = true
+                return
+            } catch {
+                // Server lehnt ab (z. B. Frist vorbei): Änderung verwerfen und Bescheid sagen
+                state.pending.removeFirst()
+                persist()
+                errorMessage = error.localizedDescription
+            }
+        }
+
+        do {
+            state.server = try await api.shoppingList(familyId: familyId)
+            state.lastSync = Date()
+            isOffline = false
+            persist()
+        } catch let error as APIError where error.isTransient {
+            isOffline = true
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func send(_ op: PendingShoppingOp) async throws {
+        switch op {
+        case .create(let tempId, let draft):
+            let item = try await api.addItem(familyId: familyId, draft)
+            state.resolve(tempId: tempId, to: item.id)
+            state.server.items.append(item)
+            return
+        case .update(let id, let draft):
+            guard id > 0 else { return }
+            let item = try await api.updateItem(familyId: familyId, itemId: id, draft)
+            if let idx = state.server.items.firstIndex(where: { $0.id == id }) { state.server.items[idx] = item }
+            return
+        case .delete(let id):
+            guard id > 0 else { return }
+            do {
+                try await api.deleteItem(familyId: familyId, itemId: id)
+            } catch APIError.notFound {
+                // schon weg
+            }
+        case .clearDone:
+            try await api.clearDone(familyId: familyId)
+        case .acceptSuggestion(let sid, let tempId, let have):
+            let item = try await api.acceptSuggestion(familyId: familyId, suggestionId: sid, haveQuantity: have)
+            state.resolve(tempId: tempId, to: item.id)
+            state.server.suggestions.removeAll { $0.id == sid }
+            state.server.items.append(item)
+            return
+        case .dismissSuggestion(let sid):
+            do {
+                try await api.dismissSuggestion(familyId: familyId, suggestionId: sid)
+            } catch APIError.notFound {
+                // Festlegung wurde inzwischen aufgehoben
+            }
+        }
+        // Bis zum nächsten Abruf auch im Serverstand nachziehen, damit nichts flackert
+        OfflineShoppingState.apply(op, to: &state.server)
+    }
+}
